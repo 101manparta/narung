@@ -7,6 +7,7 @@ import {
   ShoppingBag,
   Coffee,
   FolderOpen,
+  QrCode,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -25,6 +26,7 @@ interface MenuShowcaseSectionProps {
   onUpdateQty: (itemId: string, delta: number) => void;
   onClearTray: () => void;
   onSendTrayToReservation: () => void;
+  onOpenCheckout: () => void;
 }
 
 function formatIdr(amount: number): string {
@@ -38,6 +40,7 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
   onUpdateQty,
   onClearTray,
   onSendTrayToReservation,
+  onOpenCheckout,
 }) => {
   const [carouselIdx, setCarouselIdx] = useState(1);
   // Start with Coffee folder open so visitors immediately see the stacked-folder experience
@@ -268,6 +271,17 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                   {totalCount}
                 </span>
               </button>
+
+              {totalCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onOpenCheckout}
+                  className="inline-flex items-center gap-2 bg-[#0038A8] text-white px-3.5 py-2 text-xs font-semibold hover:bg-[#002B82] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <QrCode className="w-3.5 h-3.5 text-[#AEEE3A]" />
+                  <span>Bayar QRIS</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -523,11 +537,11 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                         IDR {totalPrice.toLocaleString('id-ID')}
                       </span>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <button
                         type="button"
                         onClick={onClearTray}
-                        className="text-xs font-medium text-slate-600 hover:text-[#12151C] cursor-pointer"
+                        className="text-xs font-medium text-slate-600 hover:text-[#12151C] cursor-pointer mr-1"
                       >
                         Clear
                       </button>
@@ -537,10 +551,21 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                           setTrayOpen(false);
                           onSendTrayToReservation();
                         }}
-                        className="inline-flex items-center gap-2 bg-[#0038A8] text-white px-4 py-2 text-xs font-semibold hover:bg-[#002B82] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-2 border border-[#12151C] bg-white text-[#12151C] px-3.5 py-2 text-xs font-semibold hover:bg-[#12151C] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <span>Attach to Reservation</span>
                         <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTrayOpen(false);
+                          onOpenCheckout();
+                        }}
+                        className="inline-flex items-center gap-2 bg-[#0038A8] text-white px-4 py-2 text-xs font-semibold hover:bg-[#002B82] transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <QrCode className="w-3.5 h-3.5 text-[#AEEE3A]" />
+                        <span>Bayar QRIS / Checkout</span>
                       </button>
                     </div>
                   </div>

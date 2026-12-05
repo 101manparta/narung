@@ -3,7 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getSupabaseClient } from './supabaseClient.ts';
 import type {
+  FulfillmentType,
   MenuItemRecord,
+  OrderLineItem,
+  OrderRecord,
+  OrderStatus,
+  PaymentMethod,
   PreOrderItem,
   ReservationRecord,
   ReservationStatus,
@@ -19,6 +24,7 @@ interface LocalStoreState {
   spaces: SpaceShowcaseRecord[];
   menuItems: MenuItemRecord[];
   reservations: ReservationRecord[];
+  orders: OrderRecord[];
   adminPasscodeHash: string | null;
 }
 
@@ -278,19 +284,28 @@ function readLocalStore(): LocalStoreState {
         spaces: DEFAULT_SPACES,
         menuItems: DEFAULT_MENU_ITEMS,
         reservations: [],
+        orders: [],
         adminPasscodeHash: null,
       };
       fs.writeFileSync(LOCAL_STORE_FILE, JSON.stringify(initial, null, 2), 'utf8');
       return initial;
     }
     const raw = fs.readFileSync(LOCAL_STORE_FILE, 'utf8');
-    return JSON.parse(raw) as LocalStoreState;
+    const parsed = JSON.parse(raw) as Partial<LocalStoreState>;
+    return {
+      spaces: Array.isArray(parsed.spaces) ? parsed.spaces : DEFAULT_SPACES,
+      menuItems: Array.isArray(parsed.menuItems) ? parsed.menuItems : DEFAULT_MENU_ITEMS,
+      reservations: Array.isArray(parsed.reservations) ? parsed.reservations : [],
+      orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+      adminPasscodeHash: parsed.adminPasscodeHash ?? null,
+    };
   } catch (error) {
     console.error('Failed to read local store:', error);
     return {
       spaces: DEFAULT_SPACES,
       menuItems: DEFAULT_MENU_ITEMS,
       reservations: [],
+      orders: [],
       adminPasscodeHash: null,
     };
   }
@@ -688,6 +703,185 @@ export async function updateReservationStatus(
 
   const state = readLocalStore();
   const target = state.reservations.find((r) => r.id === id);
+  if (!target) return null;
+  target.status = status;
+  writeLocalStore(state);
+  return target;
+}
+
+/* ---------------- DIRECT ORDERS & QRIS ---------------- */
+
+function mapOrderRow(row: Record<string, unknown>): OrderRecord {
+  return {
+    id: String(row.id),
+    orderRef: String(row.order_ref),
+    customerName: String(row.customer_name),
+    customerPhone: String(row.customer_phone),
+    fulfillmentType: row.fulfillment_type as FulfillmentType,
+    tableOrZone: String(row.table_or_zone ?? ''),
+    paymentMethod: row.payment_method as PaymentMethod,
+    items: Array.isArray(row.items) ? (row.items as OrderLineItem[]) : [],
+    subtotalIdr: Number(row.subtotal_idr ?? 0),
+    totalIdr: Number(row.total_idr ?? 0),
+    qrisPayload: row.qris_payload ? String(row.qris_payload) : null,
+    status: row.status as OrderStatus,
+    notes: String(row.notes ?? ''),
+    createdAt: String(row.created_at),
+  };
+}
+
+export async function listOrders(status?: OrderStatus): Promise<OrderRecord[]> {
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    let query = supabase
+      .from('orders')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (status) {
+      query = query.eq('status', status);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      throw new Error('Failed to load orders.', { cause: error });
+    }
+    return (data ?? []).map((row) => mapOrderRow(row as Record<string, unknown>));
+  }
+
+  const list = [...readLocalStore().orders].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt)
+  );
+  return status ? list.filter((o) => o.status === status) : list;
+}
+
+export async function getOrderByRef(orderRef: string): Promise<OrderRecord | null> {
+  const normalized = orderRef.trim().toUpperCase();
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('orders')
+      .select('*')
+      .eq('order_ref', normalized)
+      .maybeSingle();
+
+    if (error) {
+      throw new Error('Failed to load order.', { cause: error });
+    }
+    return data ? mapOrderRow(data as Record<string, unknown>) : null;
+  }
+
+  return readLocalStore().orders.find((o) => o.orderRef === normalized) ?? null;
+}
+
+export async function createOrder(
+  record: Omit<OrderRecord, 'id' | 'createdAt'>
+): Promise<OrderRecord> {
+  const createdAt = new Date().toISOString();
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('orders')
+      .insert({
+        order_ref: record.orderRef,
+        customer_name: record.customerName,
+        customer_phone: record.customerPhone,
+        fulfillment_type: record.fulfillmentType,
+        table_or_zone: record.tableOrZone || null,
+        payment_method: record.paymentMethod,
+        items: record.items,
+        subtotal_idr: record.subtotalIdr,
+        total_idr: record.totalIdr,
+        qris_payload: record.qrisPayload,
+        status: record.status,
+        notes: record.notes || null,
+      })
+      .select()
+      .single();
+
+    if (error || !data) {
+      throw new Error('Failed to create order.', { cause: error });
+    }
+    return mapOrderRow(data as Record<string, unknown>);
+  }
+
+  const full: OrderRecord = {
+    ...record,
+    id: crypto.randomUUID(),
+    createdAt,
+  };
+  const state = readLocalStore();
+  state.orders.push(full);
+  writeLocalStore(state);
+  return full;
+}
+
+export async function confirmCustomerQris(orderRef: string): Promise<OrderRecord | null> {
+  const normalized = orderRef.trim().toUpperCase();
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    const { data: existing, error: fetchErr } = await supabase
+      .from('orders')
+      .select('*')
+      .eq('order_ref', normalized)
+      .maybeSingle();
+
+    if (fetchErr) {
+      throw new Error('Failed to confirm QRIS payment.', { cause: fetchErr });
+    }
+    if (!existing) return null;
+
+    if (existing.status !== 'awaiting_payment') {
+      return mapOrderRow(existing as Record<string, unknown>);
+    }
+
+    const { data, error } = await supabase
+      .from('orders')
+      .update({ status: 'pending_verification' })
+      .eq('id', existing.id)
+      .eq('status', 'awaiting_payment')
+      .select()
+      .maybeSingle();
+
+    if (error) {
+      throw new Error('Failed to update QRIS confirmation status.', { cause: error });
+    }
+    return data
+      ? mapOrderRow(data as Record<string, unknown>)
+      : mapOrderRow(existing as Record<string, unknown>);
+  }
+
+  const state = readLocalStore();
+  const target = state.orders.find((o) => o.orderRef === normalized);
+  if (!target) return null;
+  if (target.status === 'awaiting_payment') {
+    target.status = 'pending_verification';
+    writeLocalStore(state);
+  }
+  return target;
+}
+
+export async function updateOrderStatus(
+  id: string,
+  status: OrderStatus
+): Promise<OrderRecord | null> {
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('orders')
+      .update({ status })
+      .eq('id', id)
+      .select()
+      .maybeSingle();
+
+    if (error) {
+      throw new Error('Failed to update order status.', { cause: error });
+    }
+    return data ? mapOrderRow(data as Record<string, unknown>) : null;
+  }
+
+  const state = readLocalStore();
+  const target = state.orders.find((o) => o.id === id);
   if (!target) return null;
   target.status = status;
   writeLocalStore(state);

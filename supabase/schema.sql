@@ -55,14 +55,37 @@ create table if not exists public.reservations (
 create index if not exists idx_reservations_date_zone_status
   on public.reservations (reservation_date, seating_zone, status);
 
--- 4. Tabel Konfigurasi Admin (menyimpan hash passcode jika ADMIN_PASSCODE belum diset di .env)
+-- 4. Tabel Cafe Orders & Pembayaran QRIS
+create table if not exists public.orders (
+  id uuid primary key default gen_random_uuid(),
+  order_ref text not null unique,
+  customer_name text not null,
+  customer_phone text not null,
+  fulfillment_type text not null check (fulfillment_type in ('dine-in', 'pickup')),
+  table_or_zone text not null,
+  payment_method text not null check (payment_method in ('qris', 'cashier')),
+  items jsonb not null default '[]'::jsonb,
+  subtotal_idr integer not null check (subtotal_idr >= 0),
+  total_idr integer not null check (total_idr >= 0),
+  qris_payload text,
+  status text not null default 'awaiting_payment' check (
+    status in ('awaiting_payment', 'pending_verification', 'pay_at_cashier', 'preparing', 'ready', 'completed', 'cancelled')
+  ),
+  notes text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_orders_status_created
+  on public.orders (status, created_at desc);
+
+-- 5. Tabel Konfigurasi Admin (menyimpan hash passcode jika ADMIN_PASSCODE belum diset di .env)
 create table if not exists public.admin_config (
   id text primary key default 'primary',
   passcode_hash text not null,
   updated_at timestamptz not null default now()
 );
 
--- 5. Supabase Storage Bucket untuk upload gambar Spaces & Menu
+-- 6. Supabase Storage Bucket untuk upload gambar Spaces & Menu
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'narung-media',
@@ -84,6 +107,7 @@ create policy "Public read narung-media"
 alter table public.spaces_showcase enable row level security;
 alter table public.menu_items enable row level security;
 alter table public.reservations enable row level security;
+alter table public.orders enable row level security;
 alter table public.admin_config enable row level security;
 
 drop policy if exists "Public read spaces_showcase" on public.spaces_showcase;

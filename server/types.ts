@@ -66,3 +66,39 @@ export interface SlotAvailability {
   time: string;
   zones: Record<SeatingZoneId, ZoneAvailability>;
 }
+
+export type FulfillmentType = 'dine-in' | 'pickup';
+export type PaymentMethod = 'qris' | 'cashier';
+export type OrderStatus =
+  | 'awaiting_payment'
+  | 'pending_verification'
+  | 'pay_at_cashier'
+  | 'preparing'
+  | 'ready'
+  | 'completed'
+  | 'cancelled';
+
+export interface OrderLineItem {
+  itemId: string;
+  name: string;
+  qty: number;
+  unitPriceIdr: number;
+  lineTotalIdr: number;
+}
+
+export interface OrderRecord {
+  id: string;
+  orderRef: string;
+  customerName: string;
+  customerPhone: string;
+  fulfillmentType: FulfillmentType;
+  tableOrZone: string;
+  paymentMethod: PaymentMethod;
+  items: OrderLineItem[];
+  subtotalIdr: number;
+  totalIdr: number;
+  qrisPayload: string | null;
+  status: OrderStatus;
+  notes: string;
+  createdAt: string;
+}

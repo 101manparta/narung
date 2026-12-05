@@ -10,6 +10,29 @@ import {
   Lock,
 } from 'lucide-react';
 import type { MenuCategory, MenuItem, ShowcaseCard } from '../data/narungData';
+import type { OrderStatus } from './QrisCheckoutModal';
+
+interface AdminOrder {
+  id: string;
+  orderRef: string;
+  customerName: string;
+  customerPhone: string;
+  fulfillmentType: 'dine-in' | 'pickup';
+  tableOrZone: string;
+  paymentMethod: 'qris' | 'cashier';
+  items: {
+    itemId: string;
+    name: string;
+    qty: number;
+    unitPriceIdr: number;
+    lineTotalIdr: number;
+  }[];
+  subtotalIdr: number;
+  totalIdr: number;
+  status: OrderStatus;
+  notes: string;
+  createdAt: string;
+}
 
 interface AdminReservation {
   id: string;
@@ -33,7 +56,7 @@ interface AdminPortalModalProps {
   onRefreshCatalog: () => Promise<void>;
 }
 
-type AdminTab = 'spaces' | 'menu' | 'reservations';
+type AdminTab = 'spaces' | 'menu' | 'reservations' | 'orders';
 
 const CATEGORIES: Exclude<MenuCategory, 'All'>[] = [
   'Coffee',
@@ -96,6 +119,10 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
   const [reservations, setReservations] = useState<AdminReservation[]>([]);
   const [filterDate, setFilterDate] = useState('');
 
+  // Orders & QRIS state
+  const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [orderStatusFilter, setOrderStatusFilter] = useState<string>('');
+
   useEffect(() => {
     if (!open) return;
     setAuthError('');
@@ -123,11 +150,31 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
     }
   };
 
+  const loadOrders = async (activeToken: string, status?: string) => {
+    try {
+      const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+      const res = await fetch(`/api/orders${qs}`, {
+        headers: { Authorization: `Bearer ${activeToken}` },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { items?: AdminOrder[] };
+      setOrders(data.items ?? []);
+    } catch {
+      // handled cleanly in UI
+    }
+  };
+
   useEffect(() => {
     if (open && token && tab === 'reservations') {
       void loadReservations(token, filterDate || undefined);
     }
   }, [open, token, tab, filterDate]);
+
+  useEffect(() => {
+    if (open && token && tab === 'orders') {
+      void loadOrders(token, orderStatusFilter || undefined);
+    }
+  }, [open, token, tab, orderStatusFilter]);
 
   if (!open) return null;
 
@@ -372,6 +419,22 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
     }
   };
 
+  const handleOrderStatus = async (id: string, status: OrderStatus) => {
+    if (!token) return;
+    const res = await fetch(`/api/orders/${id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      await loadOrders(token, orderStatusFilter || undefined);
+      setStatusMsg('Order status updated.');
+    }
+  };
+
   return (
     <div
       role="dialog"
@@ -476,6 +539,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                     { id: 'spaces', label: 'Spaces & Signature' },
                     { id: 'menu', label: 'Curated Menu Board' },
                     { id: 'reservations', label: 'Reservations' },
+                    { id: 'orders', label: 'Orders & QRIS' },
                   ] as const
                 ).map((item) => (
                   <button
@@ -1057,6 +1121,145 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                                 </button>
                               </>
                             )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 4: DIRECT ORDERS & QRIS VERIFICATION */}
+              {tab === 'orders' && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <p className="text-sm text-slate-600">
+                      Verifikasi pembayaran QRIS masuk, pantau pesanan bayar di
+                      kasir, dan ubah progres dapur (Preparing → Ready →
+                      Completed).
+                    </p>
+
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={orderStatusFilter}
+                        onChange={(e) => setOrderStatusFilter(e.target.value)}
+                        className="border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                      >
+                        <option value="">All Order Statuses</option>
+                        <option value="pending_verification">
+                          Pending QRIS Verification
+                        </option>
+                        <option value="awaiting_payment">Awaiting QRIS Scan</option>
+                        <option value="pay_at_cashier">Pay at Cashier</option>
+                        <option value="preparing">Preparing</option>
+                        <option value="ready">Ready</option>
+                        <option value="completed">Completed</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          token &&
+                          void loadOrders(token, orderStatusFilter || undefined)
+                        }
+                        className="px-3 py-1.5 text-xs font-semibold border border-slate-300 hover:border-[#0038A8] cursor-pointer"
+                      >
+                        Refresh
+                      </button>
+                    </div>
+                  </div>
+
+                  {orders.length === 0 ? (
+                    <div className="border border-slate-200 p-8 text-center text-sm text-slate-500">
+                      No direct orders match this status.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-200 border border-slate-200">
+                      {orders.map((order) => (
+                        <div
+                          key={order.id}
+                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white"
+                        >
+                          <div className="space-y-1">
+                            <p className="font-mono text-xs text-[#0038A8] font-semibold">
+                              {order.orderRef} ·{' '}
+                              {order.paymentMethod === 'qris' ? 'QRIS' : 'Cashier'}{' '}
+                              · {order.fulfillmentType.toUpperCase()} (
+                              {order.tableOrZone}) · IDR{' '}
+                              {order.totalIdr.toLocaleString('id-ID')}
+                            </p>
+                            <h4 className="text-sm font-semibold text-[#12151C]">
+                              {order.customerName}{' '}
+                              <span className="font-normal text-slate-500">
+                                ({order.customerPhone})
+                              </span>
+                            </h4>
+                            <p className="text-xs text-slate-600">
+                              {order.items
+                                .map((i) => `${i.qty}x ${i.name}`)
+                                .join(', ')}
+                            </p>
+                            {order.notes && (
+                              <p className="text-xs text-slate-500">
+                                Note: {order.notes}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <span className="text-xs font-mono uppercase px-2 py-1 bg-slate-100 text-slate-800">
+                              {order.status}
+                            </span>
+
+                            {(order.status === 'pending_verification' ||
+                              order.status === 'awaiting_payment' ||
+                              order.status === 'pay_at_cashier') && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleOrderStatus(order.id, 'preparing')
+                                }
+                                className="px-2.5 py-1 text-xs font-semibold bg-[#0038A8] text-white cursor-pointer"
+                              >
+                                Verify Paid &amp; Prepare
+                              </button>
+                            )}
+
+                            {order.status === 'preparing' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleOrderStatus(order.id, 'ready')
+                                }
+                                className="px-2.5 py-1 text-xs font-semibold bg-[#AEEE3A] text-[#12151C] cursor-pointer"
+                              >
+                                Mark Ready
+                              </button>
+                            )}
+
+                            {order.status === 'ready' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleOrderStatus(order.id, 'completed')
+                                }
+                                className="px-2.5 py-1 text-xs font-semibold border border-slate-400 text-[#12151C] cursor-pointer"
+                              >
+                                Complete
+                              </button>
+                            )}
+
+                            {order.status !== 'completed' &&
+                              order.status !== 'cancelled' && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleOrderStatus(order.id, 'cancelled')
+                                  }
+                                  className="px-2.5 py-1 text-xs font-semibold border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              )}
                           </div>
                         </div>
                       ))}

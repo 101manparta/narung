@@ -11,6 +11,8 @@ import { MenuShowcaseSection } from './components/MenuShowcaseSection';
 import { ReserveVisitSection } from './components/ReserveVisitSection';
 import { Footer } from './components/Footer';
 import { AdminPortalModal } from './components/AdminPortalModal';
+import { QrisCheckoutModal } from './components/QrisCheckoutModal';
+import { LogoIntroOverlay } from './components/LogoIntroOverlay';
 import {
   MENU_ITEMS,
   MenuItem,
@@ -19,11 +21,17 @@ import {
 } from './data/narungData';
 
 export default function App() {
+  const [introVisible, setIntroVisible] = useState(true);
   const [spaces, setSpaces] = useState<ShowcaseCard[]>(SHOWCASE_CARDS);
   const [menuItems, setMenuItems] = useState<MenuItem[]>(MENU_ITEMS);
   const [tray, setTray] = useState<Record<string, number>>({});
   const [trayAttachCount, setTrayAttachCount] = useState(0);
   const [staffPortalOpen, setStaffPortalOpen] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+
+  const handleIntroComplete = useCallback(() => {
+    setIntroVisible(false);
+  }, []);
 
   const refreshCatalog = useCallback(async () => {
     try {
@@ -79,6 +87,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#12151C]">
+      <LogoIntroOverlay visible={introVisible} onComplete={handleIntroComplete} />
       <Navbar onReserveClick={() => scrollTo('visit')} />
       <main className="flex-1">
         <HeroSection onExploreMenu={() => scrollTo('menu')} />
@@ -93,6 +102,7 @@ export default function App() {
           onUpdateQty={handleUpdateQty}
           onClearTray={handleClearTray}
           onSendTrayToReservation={handleSendTrayToReservation}
+          onOpenCheckout={() => setCheckoutOpen(true)}
         />
         <ReserveVisitSection
           menuItems={menuItems}
@@ -101,6 +111,13 @@ export default function App() {
         />
       </main>
       <Footer onOpenStaffPortal={() => setStaffPortalOpen(true)} />
+      <QrisCheckoutModal
+        open={checkoutOpen}
+        onClose={() => setCheckoutOpen(false)}
+        menuItems={menuItems}
+        tray={tray}
+        onOrderCreated={handleClearTray}
+      />
       <AdminPortalModal
         open={staffPortalOpen}
         onClose={() => setStaffPortalOpen(false)}

@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
+import crypto from 'node:crypto';
 import express from 'express';
 import multer from 'multer';
 import path from 'node:path';
@@ -12,6 +13,10 @@ import {
   requireAdmin,
 } from './server/auth.ts';
 import {
+  buildDynamicQrisPayload,
+  calculateServerOrderLines,
+} from './server/orderEngine.ts';
+import {
   computeDayAvailability,
   DEFAULT_DURATION_MINUTES,
   evaluateReservationRequest,
@@ -19,20 +24,29 @@ import {
   ZONE_CONFIG,
 } from './server/reservationEngine.ts';
 import {
+  confirmCustomerQris,
+  createOrder,
   createReservation,
   deleteMenuItem,
   deleteSpace,
+  getOrderByRef,
   listMenuItems,
+  listOrders,
   listReservations,
   listSpaces,
+  updateOrderStatus,
   updateReservationStatus,
   uploadMediaImage,
   upsertMenuItem,
   upsertSpace,
 } from './server/store.ts';
 import type {
+  FulfillmentType,
   MenuCategory,
   MenuItemRecord,
+  OrderRecord,
+  OrderStatus,
+  PaymentMethod,
   PreOrderItem,
   ReservationStatus,
   SeatingZoneId,
@@ -60,6 +74,34 @@ const VALID_STATUSES: ReservationStatus[] = [
   'completed',
   'cancelled',
 ];
+const VALID_FULFILLMENT: FulfillmentType[] = ['dine-in', 'pickup'];
+const VALID_PAYMENT_METHODS: PaymentMethod[] = ['qris', 'cashier'];
+const VALID_ORDER_STATUSES: OrderStatus[] = [
+  'awaiting_payment',
+  'pending_verification',
+  'pay_at_cashier',
+  'preparing',
+  'ready',
+  'completed',
+  'cancelled',
+];
+
+function toPublicOrderSummary(order: OrderRecord) {
+  return {
+    orderRef: order.orderRef,
+    customerName: order.customerName,
+    fulfillmentType: order.fulfillmentType,
+    tableOrZone: order.tableOrZone,
+    paymentMethod: order.paymentMethod,
+    items: order.items,
+    subtotalIdr: order.subtotalIdr,
+    totalIdr: order.totalIdr,
+    qrisPayload: order.qrisPayload,
+    status: order.status,
+    notes: order.notes,
+    createdAt: order.createdAt,
+  };
+}
 
 function isSafeImageUrl(value: string): boolean {
   const trimmed = value.trim();
@@ -224,6 +266,134 @@ async function startServer() {
     } catch (error) {
       console.error('POST /api/reservations failed:', error);
       res.status(500).json({ error: 'Failed to create reservation.' });
+    }
+  });
+
+  /* ---------------- PUBLIC DIRECT ORDERS & QRIS ---------------- */
+
+  app.post('/api/orders', async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown>;
+      const customerName =
+        typeof body.customerName === 'string' ? body.customerName.trim() : '';
+      const customerPhone =
+        typeof body.customerPhone === 'string' ? body.customerPhone.trim() : '';
+      const fulfillmentType = body.fulfillmentType as FulfillmentType;
+      const tableOrZone =
+        typeof body.tableOrZone === 'string'
+          ? body.tableOrZone.trim().slice(0, 60)
+          : '';
+      const paymentMethod = body.paymentMethod as PaymentMethod;
+      const notes =
+        typeof body.notes === 'string' ? body.notes.trim().slice(0, 300) : '';
+
+      if (customerName.length < 2 || customerName.length > 80) {
+        res
+          .status(400)
+          .json({ error: 'Masukkan nama lengkap (2–80 karakter).' });
+        return;
+      }
+      if (!/^[+\d\s()-]{8,24}$/.test(customerPhone)) {
+        res
+          .status(400)
+          .json({ error: 'Masukkan nomor WhatsApp atau telepon yang valid.' });
+        return;
+      }
+      if (!VALID_FULFILLMENT.includes(fulfillmentType)) {
+        res.status(400).json({ error: 'Pilih tipe pengambilan (Dine-In atau Self-Pickup).' });
+        return;
+      }
+      if (fulfillmentType === 'dine-in' && !tableOrZone) {
+        res.status(400).json({ error: 'Masukkan nomor meja atau zona duduk untuk Dine-In.' });
+        return;
+      }
+      if (!VALID_PAYMENT_METHODS.includes(paymentMethod)) {
+        res.status(400).json({ error: 'Pilih metode pembayaran (QRIS atau Bayar di Kasir).' });
+        return;
+      }
+
+      const rawItems = Array.isArray(body.items) ? body.items : [];
+      const requestedItems = rawItems
+        .filter((entry): entry is { itemId: string; qty: number } =>
+          Boolean(entry && typeof entry === 'object' && typeof (entry as { itemId?: unknown }).itemId === 'string')
+        )
+        .map((entry) => ({
+          itemId: entry.itemId,
+          qty: Number(entry.qty),
+        }));
+
+      const catalog = await listMenuItems();
+      const calc = calculateServerOrderLines(requestedItems, catalog);
+      if (!calc.ok) {
+        res.status(400).json({ error: calc.error || 'Keranjang pesanan tidak valid.' });
+        return;
+      }
+
+      const orderRef = `ORD-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      const qrisPayload =
+        paymentMethod === 'qris'
+          ? buildDynamicQrisPayload(orderRef, calc.totalIdr)
+          : null;
+      const initialStatus: OrderStatus =
+        paymentMethod === 'qris' ? 'awaiting_payment' : 'pay_at_cashier';
+
+      const created = await createOrder({
+        orderRef,
+        customerName,
+        customerPhone,
+        fulfillmentType,
+        tableOrZone: fulfillmentType === 'pickup' ? 'Pickup Bar' : tableOrZone,
+        paymentMethod,
+        items: calc.lines,
+        subtotalIdr: calc.subtotalIdr,
+        totalIdr: calc.totalIdr,
+        qrisPayload,
+        status: initialStatus,
+        notes,
+      });
+
+      res.status(201).json({ order: toPublicOrderSummary(created) });
+    } catch (error) {
+      console.error('POST /api/orders failed:', error);
+      res.status(500).json({ error: 'Gagal membuat pesanan.' });
+    }
+  });
+
+  app.get('/api/orders/:orderRef', async (req, res) => {
+    try {
+      const orderRef = String(req.params.orderRef || '').trim();
+      if (!/^ORD-[A-Z0-9]{4,12}$/i.test(orderRef)) {
+        res.status(400).json({ error: 'Format kode pesanan tidak valid.' });
+        return;
+      }
+      const order = await getOrderByRef(orderRef);
+      if (!order) {
+        res.status(404).json({ error: 'Pesanan tidak ditemukan.' });
+        return;
+      }
+      res.json({ order: toPublicOrderSummary(order) });
+    } catch (error) {
+      console.error('GET /api/orders/:orderRef failed:', error);
+      res.status(500).json({ error: 'Gagal memuat status pesanan.' });
+    }
+  });
+
+  app.post('/api/orders/:orderRef/confirm-qris', async (req, res) => {
+    try {
+      const orderRef = String(req.params.orderRef || '').trim();
+      if (!/^ORD-[A-Z0-9]{4,12}$/i.test(orderRef)) {
+        res.status(400).json({ error: 'Format kode pesanan tidak valid.' });
+        return;
+      }
+      const updated = await confirmCustomerQris(orderRef);
+      if (!updated) {
+        res.status(404).json({ error: 'Pesanan tidak ditemukan.' });
+        return;
+      }
+      res.json({ order: toPublicOrderSummary(updated) });
+    } catch (error) {
+      console.error('POST /api/orders/:orderRef/confirm-qris failed:', error);
+      res.status(500).json({ error: 'Gagal mengirim konfirmasi pembayaran QRIS.' });
     }
   });
 
@@ -575,6 +745,42 @@ async function startServer() {
     } catch (error) {
       console.error('PATCH /api/reservations/:id failed:', error);
       res.status(500).json({ error: 'Failed to update reservation.' });
+    }
+  });
+
+  app.get('/api/orders', requireAdmin, async (req, res) => {
+    try {
+      const rawStatus =
+        typeof req.query.status === 'string' ? req.query.status : undefined;
+      const statusFilter =
+        rawStatus && VALID_ORDER_STATUSES.includes(rawStatus as OrderStatus)
+          ? (rawStatus as OrderStatus)
+          : undefined;
+      const items = await listOrders(statusFilter);
+      res.json({ items });
+    } catch (error) {
+      console.error('GET /api/orders failed:', error);
+      res.status(500).json({ error: 'Failed to load orders.' });
+    }
+  });
+
+  app.patch('/api/orders/:id', requireAdmin, async (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const status = req.body?.status as OrderStatus;
+      if (!id || !VALID_ORDER_STATUSES.includes(status)) {
+        res.status(400).json({ error: 'Invalid order ID or status.' });
+        return;
+      }
+      const updated = await updateOrderStatus(id, status);
+      if (!updated) {
+        res.status(404).json({ error: 'Order not found.' });
+        return;
+      }
+      res.json({ order: updated });
+    } catch (error) {
+      console.error('PATCH /api/orders/:id failed:', error);
+      res.status(500).json({ error: 'Failed to update order status.' });
     }
   });
 
