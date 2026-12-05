@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Barlow Condensed", sans-serif;
+  --font-sans: "Plus Jakarta Sans", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+
+  --color-narung-blue: #0038a8;
+  --color-narung-blue-mid: #1654c0;
+  --color-narung-blue-sky: #3377dc;
+  --color-narung-lime: #aeee3a;
+  --color-narung-ink: #12151c;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    color: var(--color-narung-ink);
+    background-color: #ffffff;
+  }
+
+  h1,
+  h2,
+  .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+/* Subtle dot-grid texture matching the editorial sections in the reference */
+.editorial-grid-bg {
+  background-image: radial-gradient(rgba(18, 21, 28, 0.08) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

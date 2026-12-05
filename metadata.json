@@ -1,0 +1,6 @@
+{
+  "name": "Narung Coffee & Eatery",
+  "description": "Specialty coffee, fresh artisan pastries, and open-air tropical dining at Narung Coffee & Eatery.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
