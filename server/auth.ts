@@ -2,11 +2,32 @@ import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { getAdminPasscodeHash, saveAdminPasscodeHash } from './store.ts';
 
-// Runtime HMAC signing secret (process.env.SESSION_SECRET or ephemeral 32-byte key)
-const SESSION_SIGNING_KEY =
-  process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16
-    ? process.env.SESSION_SECRET
-    : crypto.randomBytes(32).toString('hex');
+// Derive a deterministic signing key across serverless cold starts whenever
+// SESSION_SECRET, ADMIN_PASSCODE, or SUPABASE_SERVICE_ROLE_KEY is configured.
+const EPHEMERAL_FALLBACK = crypto.randomBytes(32).toString('hex');
+
+function getSessionSigningKey(): string {
+  const explicit = process.env.SESSION_SECRET?.trim();
+  if (explicit && explicit.length >= 16) {
+    return explicit;
+  }
+  const seed = [
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? '',
+    process.env.ADMIN_PASSCODE?.trim() ?? '',
+  ]
+    .filter(Boolean)
+    .join(':');
+
+  if (seed) {
+    return crypto
+      .createHmac('sha256', 'narung-coffee-session-signing')
+      .update(seed)
+      .digest('hex');
+  }
+  return EPHEMERAL_FALLBACK;
+}
+
+const SESSION_SIGNING_KEY = getSessionSigningKey();
 
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
 

@@ -325,9 +325,21 @@ export const MENU_ITEMS: MenuItem[] = [
 ];
 
 export const SEATING_ZONES = [
-  { id: 'outdoor-lawn', label: 'Outdoor Palm Lawn' },
-  { id: 'umbrella-terrace', label: 'Shaded Concrete Terrace' },
-  { id: 'indoor-bar', label: 'Indoor Espresso Bar' },
+  {
+    id: 'outdoor-lawn',
+    label: 'Outdoor Palm Lawn',
+    description: 'Open-air camp chairs surrounded by coconut palms & rice field breeze.',
+  },
+  {
+    id: 'umbrella-terrace',
+    label: 'Shaded Concrete Terrace',
+    description: 'Parasol-shaded concrete tables ideal for relaxed brunch & afternoon coffee.',
+  },
+  {
+    id: 'indoor-bar',
+    label: 'Indoor Espresso Bar',
+    description: 'Front-row Maquinos espresso bar, pastry vitrine, and direct cashier counter.',
+  },
 ] as const;
 
 export const VENUE_INFO = {

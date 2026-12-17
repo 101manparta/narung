@@ -11,7 +11,6 @@ import { MenuShowcaseSection } from './components/MenuShowcaseSection';
 import { ReserveVisitSection } from './components/ReserveVisitSection';
 import { Footer } from './components/Footer';
 import { AdminPortalModal } from './components/AdminPortalModal';
-import { QrisCheckoutModal } from './components/QrisCheckoutModal';
 import { LogoIntroOverlay } from './components/LogoIntroOverlay';
 import {
   MENU_ITEMS,
@@ -24,10 +23,7 @@ export default function App() {
   const [introVisible, setIntroVisible] = useState(true);
   const [spaces, setSpaces] = useState<ShowcaseCard[]>(SHOWCASE_CARDS);
   const [menuItems, setMenuItems] = useState<MenuItem[]>(MENU_ITEMS);
-  const [tray, setTray] = useState<Record<string, number>>({});
-  const [trayAttachCount, setTrayAttachCount] = useState(0);
   const [staffPortalOpen, setStaffPortalOpen] = useState(false);
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
 
   const handleIntroComplete = useCallback(() => {
     setIntroVisible(false);
@@ -64,60 +60,20 @@ export default function App() {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const handleUpdateQty = (itemId: string, delta: number) => {
-    setTray((prev) => {
-      const nextQty = Math.max(0, (prev[itemId] || 0) + delta);
-      if (nextQty === 0) {
-        const rest = { ...prev };
-        delete rest[itemId];
-        return rest;
-      }
-      return { ...prev, [itemId]: nextQty };
-    });
-  };
-
-  const handleClearTray = () => {
-    setTray({});
-  };
-
-  const handleSendTrayToReservation = () => {
-    setTrayAttachCount((c) => c + 1);
-    scrollTo('visit');
-  };
-
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#12151C]">
       <LogoIntroOverlay visible={introVisible} onComplete={handleIntroComplete} />
-      <Navbar onReserveClick={() => scrollTo('visit')} />
+      <Navbar onVisitClick={() => scrollTo('visit')} />
       <main className="flex-1">
         <HeroSection onExploreMenu={() => scrollTo('menu')} />
         <AboutSection
           onExploreMenu={() => scrollTo('menu')}
           onExploreSpaces={() => scrollTo('spaces')}
         />
-        <MenuShowcaseSection
-          spaces={spaces}
-          menuItems={menuItems}
-          tray={tray}
-          onUpdateQty={handleUpdateQty}
-          onClearTray={handleClearTray}
-          onSendTrayToReservation={handleSendTrayToReservation}
-          onOpenCheckout={() => setCheckoutOpen(true)}
-        />
-        <ReserveVisitSection
-          menuItems={menuItems}
-          tray={tray}
-          trayAttachCount={trayAttachCount}
-        />
+        <MenuShowcaseSection spaces={spaces} menuItems={menuItems} />
+        <ReserveVisitSection />
       </main>
       <Footer onOpenStaffPortal={() => setStaffPortalOpen(true)} />
-      <QrisCheckoutModal
-        open={checkoutOpen}
-        onClose={() => setCheckoutOpen(false)}
-        menuItems={menuItems}
-        tray={tray}
-        onOrderCreated={handleClearTray}
-      />
       <AdminPortalModal
         open={staffPortalOpen}
         onClose={() => setStaffPortalOpen(false)}

@@ -2,29 +2,56 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getSupabaseClient } from './supabaseClient.ts';
-import type {
-  FulfillmentType,
-  MenuItemRecord,
-  OrderLineItem,
-  OrderRecord,
-  OrderStatus,
-  PaymentMethod,
-  PreOrderItem,
-  ReservationRecord,
-  ReservationStatus,
-  SeatingZoneId,
-  SpaceShowcaseRecord,
-} from './types.ts';
+import type { MenuItemRecord, SpaceShowcaseRecord } from './types.ts';
 
-const LOCAL_DATA_DIR = path.resolve(process.cwd(), 'data');
+const IS_VERCEL = Boolean(process.env.VERCEL);
+const LOCAL_DATA_DIR = IS_VERCEL
+  ? path.resolve('/tmp', 'narung-data')
+  : path.resolve(process.cwd(), 'data');
 const LOCAL_STORE_FILE = path.resolve(LOCAL_DATA_DIR, 'local-store.json');
-const LOCAL_UPLOAD_DIR = path.resolve(process.cwd(), 'public', 'uploads');
+const LOCAL_UPLOAD_DIR = IS_VERCEL
+  ? path.resolve('/tmp', 'narung-uploads')
+  : path.resolve(process.cwd(), 'public', 'uploads');
+
+let warnedFallbackReason: string | null = null;
+
+function describeSupabaseError(err: unknown): { code: string; message: string } {
+  if (err && typeof err === 'object') {
+    const rec = err as { code?: unknown; message?: unknown };
+    return {
+      code: typeof rec.code === 'string' ? rec.code : '',
+      message: typeof rec.message === 'string' ? rec.message : String(err),
+    };
+  }
+  return { code: '', message: String(err ?? 'Unknown error') };
+}
+
+function isRecoverableSupabaseError(err: unknown): boolean {
+  const { code, message } = describeSupabaseError(err);
+  if (code === '42P01' || code === 'PGRST205' || code === 'PGRST301') {
+    return true;
+  }
+  return /does not exist|schema cache|could not find the table|fetch failed|enotfound|econnrefused|invalid api key|jwt/i.test(
+    message
+  );
+}
+
+function noteSupabaseFallback(context: string, err: unknown): void {
+  const { code, message } = describeSupabaseError(err);
+  const summary = code ? `${code}: ${message}` : message;
+  if (warnedFallbackReason !== summary) {
+    warnedFallbackReason = summary;
+    console.warn(`[Narung Store] Using local fallback (${context}) -> ${summary}`);
+  }
+}
+
+export function getSupabaseFallbackWarning(): string | null {
+  return warnedFallbackReason;
+}
 
 interface LocalStoreState {
   spaces: SpaceShowcaseRecord[];
   menuItems: MenuItemRecord[];
-  reservations: ReservationRecord[];
-  orders: OrderRecord[];
   adminPasscodeHash: string | null;
 }
 
@@ -283,8 +310,6 @@ function readLocalStore(): LocalStoreState {
       const initial: LocalStoreState = {
         spaces: DEFAULT_SPACES,
         menuItems: DEFAULT_MENU_ITEMS,
-        reservations: [],
-        orders: [],
         adminPasscodeHash: null,
       };
       fs.writeFileSync(LOCAL_STORE_FILE, JSON.stringify(initial, null, 2), 'utf8');
@@ -295,8 +320,6 @@ function readLocalStore(): LocalStoreState {
     return {
       spaces: Array.isArray(parsed.spaces) ? parsed.spaces : DEFAULT_SPACES,
       menuItems: Array.isArray(parsed.menuItems) ? parsed.menuItems : DEFAULT_MENU_ITEMS,
-      reservations: Array.isArray(parsed.reservations) ? parsed.reservations : [],
-      orders: Array.isArray(parsed.orders) ? parsed.orders : [],
       adminPasscodeHash: parsed.adminPasscodeHash ?? null,
     };
   } catch (error) {
@@ -304,8 +327,6 @@ function readLocalStore(): LocalStoreState {
     return {
       spaces: DEFAULT_SPACES,
       menuItems: DEFAULT_MENU_ITEMS,
-      reservations: [],
-      orders: [],
       adminPasscodeHash: null,
     };
   }
@@ -323,15 +344,23 @@ function writeLocalStore(state: LocalStoreState): void {
 export async function getAdminPasscodeHash(): Promise<string | null> {
   const supabase = getSupabaseClient();
   if (supabase) {
-    const { data, error } = await supabase
-      .from('admin_config')
-      .select('passcode_hash')
-      .eq('id', 'primary')
-      .maybeSingle();
-    if (error) {
-      throw new Error('Failed to check admin configuration.', { cause: error });
+    try {
+      const { data, error } = await supabase
+        .from('admin_config')
+        .select('passcode_hash')
+        .eq('id', 'primary')
+        .maybeSingle();
+      if (!error) {
+        return data?.passcode_hash ?? null;
+      }
+      if (!isRecoverableSupabaseError(error)) {
+        throw new Error('Failed to check admin configuration.', { cause: error });
+      }
+      noteSupabaseFallback('admin_config', error);
+    } catch (err) {
+      if (!isRecoverableSupabaseError(err)) throw err;
+      noteSupabaseFallback('admin_config', err);
     }
-    return data?.passcode_hash ?? null;
   }
   return readLocalStore().adminPasscodeHash;
 }
@@ -339,13 +368,19 @@ export async function getAdminPasscodeHash(): Promise<string | null> {
 export async function saveAdminPasscodeHash(hash: string): Promise<void> {
   const supabase = getSupabaseClient();
   if (supabase) {
-    const { error } = await supabase
-      .from('admin_config')
-      .upsert({ id: 'primary', passcode_hash: hash, updated_at: new Date().toISOString() });
-    if (error) {
-      throw new Error('Failed to save admin passcode.', { cause: error });
+    try {
+      const { error } = await supabase
+        .from('admin_config')
+        .upsert({ id: 'primary', passcode_hash: hash, updated_at: new Date().toISOString() });
+      if (!error) return;
+      if (!isRecoverableSupabaseError(error) || IS_VERCEL) {
+        throw new Error('Failed to save admin passcode.', { cause: error });
+      }
+      noteSupabaseFallback('saveAdminPasscodeHash', error);
+    } catch (err) {
+      if (!isRecoverableSupabaseError(err) || IS_VERCEL) throw err;
+      noteSupabaseFallback('saveAdminPasscodeHash', err);
     }
-    return;
   }
   const state = readLocalStore();
   state.adminPasscodeHash = hash;
@@ -357,44 +392,51 @@ export async function saveAdminPasscodeHash(hash: string): Promise<void> {
 export async function listSpaces(): Promise<SpaceShowcaseRecord[]> {
   const supabase = getSupabaseClient();
   if (supabase) {
-    const { data, error } = await supabase
-      .from('spaces_showcase')
-      .select('*')
-      .order('sort_order', { ascending: true })
-      .order('created_at', { ascending: true });
+    try {
+      const { data, error } = await supabase
+        .from('spaces_showcase')
+        .select('*')
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: true });
 
-    if (error) {
-      throw new Error('Failed to load spaces showcase.', { cause: error });
+      if (error) {
+        if (!isRecoverableSupabaseError(error)) {
+          throw new Error('Failed to load spaces showcase.', { cause: error });
+        }
+        noteSupabaseFallback('spaces_showcase', error);
+      } else {
+        if (!data || data.length === 0) {
+          const rows = DEFAULT_SPACES.map((s) => ({
+            id: s.id,
+            category: s.category,
+            subtitle: s.subtitle,
+            title: s.title,
+            description: s.description,
+            image_url: s.image,
+            image_alt: s.imageAlt,
+            highlight: s.highlight,
+            sort_order: s.sortOrder,
+          }));
+          await supabase.from('spaces_showcase').upsert(rows);
+          return DEFAULT_SPACES;
+        }
+
+        return data.map((row) => ({
+          id: row.id,
+          category: row.category,
+          subtitle: row.subtitle,
+          title: row.title,
+          description: row.description,
+          image: row.image_url,
+          imageAlt: row.image_alt,
+          highlight: row.highlight,
+          sortOrder: row.sort_order ?? 0,
+        }));
+      }
+    } catch (err) {
+      if (!isRecoverableSupabaseError(err)) throw err;
+      noteSupabaseFallback('spaces_showcase', err);
     }
-
-    if (!data || data.length === 0) {
-      // Seed defaults once when Supabase table is freshly created
-      const rows = DEFAULT_SPACES.map((s) => ({
-        id: s.id,
-        category: s.category,
-        subtitle: s.subtitle,
-        title: s.title,
-        description: s.description,
-        image_url: s.image,
-        image_alt: s.imageAlt,
-        highlight: s.highlight,
-        sort_order: s.sortOrder,
-      }));
-      await supabase.from('spaces_showcase').upsert(rows);
-      return DEFAULT_SPACES;
-    }
-
-    return data.map((row) => ({
-      id: row.id,
-      category: row.category,
-      subtitle: row.subtitle,
-      title: row.title,
-      description: row.description,
-      image: row.image_url,
-      imageAlt: row.image_alt,
-      highlight: row.highlight,
-      sortOrder: row.sort_order ?? 0,
-    }));
   }
 
   return [...readLocalStore().spaces].sort((a, b) => a.sortOrder - b.sortOrder);
@@ -418,21 +460,27 @@ export async function upsertSpace(
 
   const supabase = getSupabaseClient();
   if (supabase) {
-    const { error } = await supabase.from('spaces_showcase').upsert({
-      id: record.id,
-      category: record.category,
-      subtitle: record.subtitle,
-      title: record.title,
-      description: record.description,
-      image_url: record.image,
-      image_alt: record.imageAlt,
-      highlight: record.highlight,
-      sort_order: record.sortOrder,
-    });
-    if (error) {
-      throw new Error('Failed to save space showcase item.', { cause: error });
+    try {
+      const { error } = await supabase.from('spaces_showcase').upsert({
+        id: record.id,
+        category: record.category,
+        subtitle: record.subtitle,
+        title: record.title,
+        description: record.description,
+        image_url: record.image,
+        image_alt: record.imageAlt,
+        highlight: record.highlight,
+        sort_order: record.sortOrder,
+      });
+      if (!error) return record;
+      if (!isRecoverableSupabaseError(error) || IS_VERCEL) {
+        throw new Error('Failed to save space showcase item.', { cause: error });
+      }
+      noteSupabaseFallback('upsertSpace', error);
+    } catch (err) {
+      if (!isRecoverableSupabaseError(err) || IS_VERCEL) throw err;
+      noteSupabaseFallback('upsertSpace', err);
     }
-    return record;
   }
 
   const state = readLocalStore();
@@ -449,11 +497,17 @@ export async function upsertSpace(
 export async function deleteSpace(id: string): Promise<void> {
   const supabase = getSupabaseClient();
   if (supabase) {
-    const { error } = await supabase.from('spaces_showcase').delete().eq('id', id);
-    if (error) {
-      throw new Error('Failed to delete space card.', { cause: error });
+    try {
+      const { error } = await supabase.from('spaces_showcase').delete().eq('id', id);
+      if (!error) return;
+      if (!isRecoverableSupabaseError(error) || IS_VERCEL) {
+        throw new Error('Failed to delete space card.', { cause: error });
+      }
+      noteSupabaseFallback('deleteSpace', error);
+    } catch (err) {
+      if (!isRecoverableSupabaseError(err) || IS_VERCEL) throw err;
+      noteSupabaseFallback('deleteSpace', err);
     }
-    return;
   }
   const state = readLocalStore();
   state.spaces = state.spaces.filter((s) => s.id !== id);
@@ -465,46 +519,54 @@ export async function deleteSpace(id: string): Promise<void> {
 export async function listMenuItems(): Promise<MenuItemRecord[]> {
   const supabase = getSupabaseClient();
   if (supabase) {
-    const { data, error } = await supabase
-      .from('menu_items')
-      .select('*')
-      .order('created_at', { ascending: true });
+    try {
+      const { data, error } = await supabase
+        .from('menu_items')
+        .select('*')
+        .order('created_at', { ascending: true });
 
-    if (error) {
-      throw new Error('Failed to load menu items.', { cause: error });
+      if (error) {
+        if (!isRecoverableSupabaseError(error)) {
+          throw new Error('Failed to load menu items.', { cause: error });
+        }
+        noteSupabaseFallback('menu_items', error);
+      } else {
+        if (!data || data.length === 0) {
+          const rows = DEFAULT_MENU_ITEMS.map((m) => ({
+            id: m.id,
+            name: m.name,
+            category: m.category,
+            price_idr: m.priceIdr,
+            notes: m.notes,
+            serving: m.serving,
+            signature: m.signature,
+            origin: m.origin ?? null,
+            flavor_profile: m.flavorProfile ?? null,
+            image_url: m.imageUrl ?? null,
+            is_available: m.isAvailable,
+          }));
+          await supabase.from('menu_items').upsert(rows);
+          return DEFAULT_MENU_ITEMS;
+        }
+
+        return data.map((row) => ({
+          id: row.id,
+          name: row.name,
+          category: row.category,
+          priceIdr: row.price_idr,
+          notes: row.notes,
+          serving: row.serving,
+          signature: Boolean(row.signature),
+          origin: row.origin ?? undefined,
+          flavorProfile: row.flavor_profile ?? undefined,
+          imageUrl: row.image_url ?? undefined,
+          isAvailable: row.is_available !== false,
+        }));
+      }
+    } catch (err) {
+      if (!isRecoverableSupabaseError(err)) throw err;
+      noteSupabaseFallback('menu_items', err);
     }
-
-    if (!data || data.length === 0) {
-      const rows = DEFAULT_MENU_ITEMS.map((m) => ({
-        id: m.id,
-        name: m.name,
-        category: m.category,
-        price_idr: m.priceIdr,
-        notes: m.notes,
-        serving: m.serving,
-        signature: m.signature,
-        origin: m.origin ?? null,
-        flavor_profile: m.flavorProfile ?? null,
-        image_url: m.imageUrl ?? null,
-        is_available: m.isAvailable,
-      }));
-      await supabase.from('menu_items').upsert(rows);
-      return DEFAULT_MENU_ITEMS;
-    }
-
-    return data.map((row) => ({
-      id: row.id,
-      name: row.name,
-      category: row.category,
-      priceIdr: row.price_idr,
-      notes: row.notes,
-      serving: row.serving,
-      signature: Boolean(row.signature),
-      origin: row.origin ?? undefined,
-      flavorProfile: row.flavor_profile ?? undefined,
-      imageUrl: row.image_url ?? undefined,
-      isAvailable: row.is_available !== false,
-    }));
   }
 
   return readLocalStore().menuItems;
@@ -530,23 +592,29 @@ export async function upsertMenuItem(
 
   const supabase = getSupabaseClient();
   if (supabase) {
-    const { error } = await supabase.from('menu_items').upsert({
-      id: record.id,
-      name: record.name,
-      category: record.category,
-      price_idr: record.priceIdr,
-      notes: record.notes,
-      serving: record.serving,
-      signature: record.signature,
-      origin: record.origin ?? null,
-      flavor_profile: record.flavorProfile ?? null,
-      image_url: record.imageUrl ?? null,
-      is_available: record.isAvailable,
-    });
-    if (error) {
-      throw new Error('Failed to save menu item.', { cause: error });
+    try {
+      const { error } = await supabase.from('menu_items').upsert({
+        id: record.id,
+        name: record.name,
+        category: record.category,
+        price_idr: record.priceIdr,
+        notes: record.notes,
+        serving: record.serving,
+        signature: record.signature,
+        origin: record.origin ?? null,
+        flavor_profile: record.flavorProfile ?? null,
+        image_url: record.imageUrl ?? null,
+        is_available: record.isAvailable,
+      });
+      if (!error) return record;
+      if (!isRecoverableSupabaseError(error) || IS_VERCEL) {
+        throw new Error('Failed to save menu item.', { cause: error });
+      }
+      noteSupabaseFallback('upsertMenuItem', error);
+    } catch (err) {
+      if (!isRecoverableSupabaseError(err) || IS_VERCEL) throw err;
+      noteSupabaseFallback('upsertMenuItem', err);
     }
-    return record;
   }
 
   const state = readLocalStore();
@@ -563,329 +631,21 @@ export async function upsertMenuItem(
 export async function deleteMenuItem(id: string): Promise<void> {
   const supabase = getSupabaseClient();
   if (supabase) {
-    const { error } = await supabase.from('menu_items').delete().eq('id', id);
-    if (error) {
-      throw new Error('Failed to delete menu item.', { cause: error });
+    try {
+      const { error } = await supabase.from('menu_items').delete().eq('id', id);
+      if (!error) return;
+      if (!isRecoverableSupabaseError(error) || IS_VERCEL) {
+        throw new Error('Failed to delete menu item.', { cause: error });
+      }
+      noteSupabaseFallback('deleteMenuItem', error);
+    } catch (err) {
+      if (!isRecoverableSupabaseError(err) || IS_VERCEL) throw err;
+      noteSupabaseFallback('deleteMenuItem', err);
     }
-    return;
   }
   const state = readLocalStore();
   state.menuItems = state.menuItems.filter((m) => m.id !== id);
   writeLocalStore(state);
-}
-
-/* ---------------- RESERVATIONS ---------------- */
-
-export async function listReservations(date?: string): Promise<ReservationRecord[]> {
-  const supabase = getSupabaseClient();
-  if (supabase) {
-    let query = supabase
-      .from('reservations')
-      .select('*')
-      .order('reservation_date', { ascending: true })
-      .order('reservation_time', { ascending: true });
-
-    if (date) {
-      query = query.eq('reservation_date', date);
-    }
-
-    const { data, error } = await query;
-    if (error) {
-      throw new Error('Failed to load reservations.', { cause: error });
-    }
-    return (data ?? []).map((row) => ({
-      id: row.id,
-      bookingRef: row.booking_ref,
-      guestName: row.guest_name,
-      guestPhone: row.guest_phone,
-      date: row.reservation_date,
-      time: row.reservation_time,
-      durationMinutes: row.duration_minutes ?? 90,
-      guestsCount: row.guests_count,
-      seatingZone: row.seating_zone as SeatingZoneId,
-      notes: row.notes ?? '',
-      preOrderItems: Array.isArray(row.pre_order_items)
-        ? (row.pre_order_items as PreOrderItem[])
-        : [],
-      status: row.status as ReservationStatus,
-      createdAt: row.created_at,
-    }));
-  }
-
-  const list = readLocalStore().reservations;
-  return date ? list.filter((r) => r.date === date) : list;
-}
-
-export async function createReservation(
-  record: Omit<ReservationRecord, 'id' | 'bookingRef' | 'createdAt'>
-): Promise<ReservationRecord> {
-  const bookingRef = `NRG-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-  const createdAt = new Date().toISOString();
-
-  const supabase = getSupabaseClient();
-  if (supabase) {
-    const { data, error } = await supabase
-      .from('reservations')
-      .insert({
-        booking_ref: bookingRef,
-        guest_name: record.guestName,
-        guest_phone: record.guestPhone,
-        reservation_date: record.date,
-        reservation_time: record.time,
-        duration_minutes: record.durationMinutes,
-        guests_count: record.guestsCount,
-        seating_zone: record.seatingZone,
-        notes: record.notes || null,
-        pre_order_items: record.preOrderItems,
-        status: record.status,
-      })
-      .select()
-      .single();
-
-    if (error || !data) {
-      throw new Error('Failed to create reservation.', { cause: error });
-    }
-    return {
-      ...record,
-      id: data.id,
-      bookingRef: data.booking_ref,
-      createdAt: data.created_at,
-    };
-  }
-
-  const full: ReservationRecord = {
-    ...record,
-    id: crypto.randomUUID(),
-    bookingRef,
-    createdAt,
-  };
-  const state = readLocalStore();
-  state.reservations.push(full);
-  writeLocalStore(state);
-  return full;
-}
-
-export async function updateReservationStatus(
-  id: string,
-  status: ReservationStatus
-): Promise<ReservationRecord | null> {
-  const supabase = getSupabaseClient();
-  if (supabase) {
-    const { data, error } = await supabase
-      .from('reservations')
-      .update({ status })
-      .eq('id', id)
-      .select()
-      .maybeSingle();
-
-    if (error) {
-      throw new Error('Failed to update reservation status.', { cause: error });
-    }
-    if (!data) return null;
-    return {
-      id: data.id,
-      bookingRef: data.booking_ref,
-      guestName: data.guest_name,
-      guestPhone: data.guest_phone,
-      date: data.reservation_date,
-      time: data.reservation_time,
-      durationMinutes: data.duration_minutes ?? 90,
-      guestsCount: data.guests_count,
-      seatingZone: data.seating_zone as SeatingZoneId,
-      notes: data.notes ?? '',
-      preOrderItems: Array.isArray(data.pre_order_items)
-        ? (data.pre_order_items as PreOrderItem[])
-        : [],
-      status: data.status as ReservationStatus,
-      createdAt: data.created_at,
-    };
-  }
-
-  const state = readLocalStore();
-  const target = state.reservations.find((r) => r.id === id);
-  if (!target) return null;
-  target.status = status;
-  writeLocalStore(state);
-  return target;
-}
-
-/* ---------------- DIRECT ORDERS & QRIS ---------------- */
-
-function mapOrderRow(row: Record<string, unknown>): OrderRecord {
-  return {
-    id: String(row.id),
-    orderRef: String(row.order_ref),
-    customerName: String(row.customer_name),
-    customerPhone: String(row.customer_phone),
-    fulfillmentType: row.fulfillment_type as FulfillmentType,
-    tableOrZone: String(row.table_or_zone ?? ''),
-    paymentMethod: row.payment_method as PaymentMethod,
-    items: Array.isArray(row.items) ? (row.items as OrderLineItem[]) : [],
-    subtotalIdr: Number(row.subtotal_idr ?? 0),
-    totalIdr: Number(row.total_idr ?? 0),
-    qrisPayload: row.qris_payload ? String(row.qris_payload) : null,
-    status: row.status as OrderStatus,
-    notes: String(row.notes ?? ''),
-    createdAt: String(row.created_at),
-  };
-}
-
-export async function listOrders(status?: OrderStatus): Promise<OrderRecord[]> {
-  const supabase = getSupabaseClient();
-  if (supabase) {
-    let query = supabase
-      .from('orders')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    if (status) {
-      query = query.eq('status', status);
-    }
-
-    const { data, error } = await query;
-    if (error) {
-      throw new Error('Failed to load orders.', { cause: error });
-    }
-    return (data ?? []).map((row) => mapOrderRow(row as Record<string, unknown>));
-  }
-
-  const list = [...readLocalStore().orders].sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt)
-  );
-  return status ? list.filter((o) => o.status === status) : list;
-}
-
-export async function getOrderByRef(orderRef: string): Promise<OrderRecord | null> {
-  const normalized = orderRef.trim().toUpperCase();
-  const supabase = getSupabaseClient();
-  if (supabase) {
-    const { data, error } = await supabase
-      .from('orders')
-      .select('*')
-      .eq('order_ref', normalized)
-      .maybeSingle();
-
-    if (error) {
-      throw new Error('Failed to load order.', { cause: error });
-    }
-    return data ? mapOrderRow(data as Record<string, unknown>) : null;
-  }
-
-  return readLocalStore().orders.find((o) => o.orderRef === normalized) ?? null;
-}
-
-export async function createOrder(
-  record: Omit<OrderRecord, 'id' | 'createdAt'>
-): Promise<OrderRecord> {
-  const createdAt = new Date().toISOString();
-  const supabase = getSupabaseClient();
-  if (supabase) {
-    const { data, error } = await supabase
-      .from('orders')
-      .insert({
-        order_ref: record.orderRef,
-        customer_name: record.customerName,
-        customer_phone: record.customerPhone,
-        fulfillment_type: record.fulfillmentType,
-        table_or_zone: record.tableOrZone || null,
-        payment_method: record.paymentMethod,
-        items: record.items,
-        subtotal_idr: record.subtotalIdr,
-        total_idr: record.totalIdr,
-        qris_payload: record.qrisPayload,
-        status: record.status,
-        notes: record.notes || null,
-      })
-      .select()
-      .single();
-
-    if (error || !data) {
-      throw new Error('Failed to create order.', { cause: error });
-    }
-    return mapOrderRow(data as Record<string, unknown>);
-  }
-
-  const full: OrderRecord = {
-    ...record,
-    id: crypto.randomUUID(),
-    createdAt,
-  };
-  const state = readLocalStore();
-  state.orders.push(full);
-  writeLocalStore(state);
-  return full;
-}
-
-export async function confirmCustomerQris(orderRef: string): Promise<OrderRecord | null> {
-  const normalized = orderRef.trim().toUpperCase();
-  const supabase = getSupabaseClient();
-  if (supabase) {
-    const { data: existing, error: fetchErr } = await supabase
-      .from('orders')
-      .select('*')
-      .eq('order_ref', normalized)
-      .maybeSingle();
-
-    if (fetchErr) {
-      throw new Error('Failed to confirm QRIS payment.', { cause: fetchErr });
-    }
-    if (!existing) return null;
-
-    if (existing.status !== 'awaiting_payment') {
-      return mapOrderRow(existing as Record<string, unknown>);
-    }
-
-    const { data, error } = await supabase
-      .from('orders')
-      .update({ status: 'pending_verification' })
-      .eq('id', existing.id)
-      .eq('status', 'awaiting_payment')
-      .select()
-      .maybeSingle();
-
-    if (error) {
-      throw new Error('Failed to update QRIS confirmation status.', { cause: error });
-    }
-    return data
-      ? mapOrderRow(data as Record<string, unknown>)
-      : mapOrderRow(existing as Record<string, unknown>);
-  }
-
-  const state = readLocalStore();
-  const target = state.orders.find((o) => o.orderRef === normalized);
-  if (!target) return null;
-  if (target.status === 'awaiting_payment') {
-    target.status = 'pending_verification';
-    writeLocalStore(state);
-  }
-  return target;
-}
-
-export async function updateOrderStatus(
-  id: string,
-  status: OrderStatus
-): Promise<OrderRecord | null> {
-  const supabase = getSupabaseClient();
-  if (supabase) {
-    const { data, error } = await supabase
-      .from('orders')
-      .update({ status })
-      .eq('id', id)
-      .select()
-      .maybeSingle();
-
-    if (error) {
-      throw new Error('Failed to update order status.', { cause: error });
-    }
-    return data ? mapOrderRow(data as Record<string, unknown>) : null;
-  }
-
-  const state = readLocalStore();
-  const target = state.orders.find((o) => o.id === id);
-  if (!target) return null;
-  target.status = status;
-  writeLocalStore(state);
-  return target;
 }
 
 /* ---------------- SECURE IMAGE UPLOAD ---------------- */
@@ -959,6 +719,12 @@ export async function uploadMediaImage(
       .getPublicUrl(storagePath);
 
     return data.publicUrl;
+  }
+
+  if (IS_VERCEL) {
+    throw new Error(
+      'Supabase belum terkonfigurasi di Vercel. Isi SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY agar upload gambar tersimpan permanen.'
+    );
   }
 
   // Local fallback with strict path confinement

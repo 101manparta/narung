@@ -1,122 +1,20 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { ArrowRight, Check, Copy, MapPin, Clock, Coffee } from 'lucide-react';
+import React, { useState } from 'react';
 import {
-  MenuItem,
-  SEATING_ZONES,
-  VENUE_INFO,
-} from '../data/narungData';
+  ArrowUpRight,
+  Check,
+  Clock,
+  Coffee,
+  Copy,
+  Instagram,
+  MapPin,
+  Phone,
+  Store,
+} from 'lucide-react';
+import { SEATING_ZONES, VENUE_INFO } from '../data/narungData';
 
-interface ZoneAvailability {
-  zoneId: string;
-  label: string;
-  capacity: number;
-  usedSeats: number;
-  remainingSeats: number;
-  available: boolean;
-}
-
-interface SlotAvailability {
-  time: string;
-  zones: Record<string, ZoneAvailability>;
-}
-
-interface ReserveVisitSectionProps {
-  menuItems: MenuItem[];
-  tray: Record<string, number>;
-  trayAttachCount: number;
-}
-
-function getTodayBaliDate(): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Makassar',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
-}
-
-export const ReserveVisitSection: React.FC<ReserveVisitSectionProps> = ({
-  menuItems,
-  tray,
-  trayAttachCount,
-}) => {
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [date, setDate] = useState(getTodayBaliDate);
-  const [time, setTime] = useState('15:30');
-  const [guests, setGuests] = useState('2');
-  const [seating, setSeating] = useState<string>(SEATING_ZONES[0].id);
-  const [notes, setNotes] = useState('');
-  const [error, setError] = useState('');
-  const [alternatives, setAlternatives] = useState<{
-    sameTimeZones: string[];
-    sameZoneTimes: string[];
-  } | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [confirmedBooking, setConfirmedBooking] = useState<{
-    bookingRef: string;
-    guestName: string;
-    guestsCount: number;
-    seatingZone: string;
-    date: string;
-    time: string;
-    notes: string;
-  } | null>(null);
-  const [slots, setSlots] = useState<SlotAvailability[]>([]);
+export const ReserveVisitSection: React.FC = () => {
   const [copied, setCopied] = useState(false);
   const [signErr, setSignErr] = useState(false);
-
-  const guestsNumeric = guests === '8+' ? 8 : Number(guests) || 2;
-
-  const fetchAvailability = useCallback(async () => {
-    try {
-      const res = await fetch(
-        `/api/reservations/availability?date=${encodeURIComponent(
-          date
-        )}&guests=${guestsNumeric}`
-      );
-      if (!res.ok) return;
-      const data = (await res.json()) as { slots?: SlotAvailability[] };
-      if (Array.isArray(data.slots)) {
-        setSlots(data.slots);
-        // Auto-pick first upcoming slot on initial today load if current time passed
-        const currentSlot = data.slots.find((s) => s.time === time);
-        const currentZoneAvail = currentSlot?.zones?.[seating]?.available;
-        if (!currentZoneAvail) {
-          const firstOpen = data.slots.find((s) =>
-            Object.values(s.zones).some((z) => z.available)
-          );
-          if (firstOpen) {
-            setTime(firstOpen.time);
-          }
-        }
-      }
-    } catch {
-      // Keep default options if availability network call fails
-    }
-  }, [date, guestsNumeric]);
-
-  useEffect(() => {
-    void fetchAvailability();
-  }, [fetchAvailability]);
-
-  useEffect(() => {
-    if (trayAttachCount === 0) return;
-    const summary = Object.entries(tray)
-      .filter(([, qty]) => qty > 0)
-      .map(([id, qty]) => {
-        const item = menuItems.find((m) => m.id === id);
-        return item ? `${qty}x ${item.name}` : null;
-      })
-      .filter(Boolean)
-      .join(', ');
-
-    if (summary) {
-      setNotes(`Pre-order tray: ${summary}`);
-    }
-  }, [trayAttachCount, tray, menuItems]);
-
-  const activeSlot = slots.find((s) => s.time === time);
 
   const handleCopyAddress = async () => {
     try {
@@ -129,86 +27,6 @@ export const ReserveVisitSection: React.FC<ReserveVisitSectionProps> = ({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setAlternatives(null);
-
-    if (name.trim().length < 2) {
-      setError('Please enter your name for the table booking.');
-      return;
-    }
-    if (!/^[+\d\s()-]{8,}$/.test(phone.trim())) {
-      setError('Please enter a valid WhatsApp or phone number.');
-      return;
-    }
-
-    const preOrderItems = Object.entries(tray)
-      .filter(([, qty]) => qty > 0)
-      .map(([id, qty]) => {
-        const item = menuItems.find((m) => m.id === id);
-        return item
-          ? {
-              itemId: item.id,
-              name: item.name,
-              qty,
-              priceIdr: item.priceIdr,
-            }
-          : null;
-      })
-      .filter(Boolean);
-
-    setSubmitting(true);
-    try {
-      const res = await fetch('/api/reservations', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          guestName: name.trim(),
-          guestPhone: phone.trim(),
-          date,
-          time,
-          guestsCount: guestsNumeric,
-          seatingZone: seating,
-          notes: notes.trim(),
-          preOrderItems,
-        }),
-      });
-
-      const data = (await res.json()) as {
-        error?: string;
-        alternatives?: { sameTimeZones: string[]; sameZoneTimes: string[] };
-        reservation?: {
-          bookingRef: string;
-          guestName: string;
-          guestsCount: number;
-          seatingZone: string;
-          date: string;
-          time: string;
-          notes: string;
-        };
-      };
-
-      if (!res.ok || !data.reservation) {
-        setError(data.error || 'Could not complete reservation.');
-        if (data.alternatives) {
-          setAlternatives(data.alternatives);
-        }
-        return;
-      }
-
-      setConfirmedBooking(data.reservation);
-      void fetchAvailability();
-    } catch {
-      setError('Network error submitting reservation. Please try again.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const getZoneLabel = (zoneId: string) =>
-    SEATING_ZONES.find((z) => z.id === zoneId)?.label ?? zoneId;
-
   return (
     <section id="visit" className="bg-[#F8FAFC] py-16 lg:py-24">
       <div className="max-w-[1320px] mx-auto px-6 lg:px-10">
@@ -218,12 +36,12 @@ export const ReserveVisitSection: React.FC<ReserveVisitSectionProps> = ({
             C
           </span>
           <span className="text-xs font-medium text-slate-500 tracking-wide">
-            Visit &amp; Table Reservation
+            Visit &amp; Offline Ordering
           </span>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-          {/* Left Column: Iconic Yuk Ngopi Street Sign + Practical Visit Info */}
+          {/* Left Column: Iconic Yuk Ngopi Street Sign + Address & Hours */}
           <div className="lg:col-span-5 flex flex-col justify-between gap-6">
             <div className="bg-[#0038A8] overflow-hidden aspect-[4/3] relative">
               {!signErr ? (
@@ -249,15 +67,15 @@ export const ReserveVisitSection: React.FC<ReserveVisitSectionProps> = ({
             <div className="bg-white border border-slate-200 p-6 space-y-5">
               <div>
                 <h2 className="font-display font-bold uppercase text-3xl text-[#12151C] leading-none">
-                  Find Your Table
+                  Drop By Anytime
                 </h2>
-                <p className="mt-2 text-sm text-slate-600">
-                  Each reservation secures a 90-minute table window in your
-                  preferred zone, checked live against seating capacity.
+                <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                  No booking or online pre-order needed—walk in, pick your
+                  favorite spot, and order fresh at our counter.
                 </p>
               </div>
 
-              <div className="space-y-3 pt-2 border-t border-slate-200 text-sm">
+              <div className="space-y-3 pt-3 border-t border-slate-200 text-sm">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-start gap-2.5 text-slate-700">
                     <MapPin className="w-4 h-4 text-[#0038A8] mt-0.5 shrink-0" />
@@ -290,303 +108,88 @@ export const ReserveVisitSection: React.FC<ReserveVisitSectionProps> = ({
             </div>
           </div>
 
-          {/* Right Column: Clean Reservation Form */}
-          <div className="lg:col-span-7 bg-white border border-slate-200 p-6 sm:p-8 lg:p-10 flex flex-col justify-between">
-            {confirmedBooking ? (
-              <div className="my-auto py-8 space-y-5">
-                <div className="w-11 h-11 bg-[#AEEE3A] text-[#12151C] inline-flex items-center justify-center">
-                  <Check className="w-5 h-5 stroke-[2.5]" />
-                </div>
-                <div>
-                  <p className="font-mono text-xs uppercase tracking-wider text-[#0038A8]">
-                    Booking Reference · {confirmedBooking.bookingRef}
-                  </p>
-                  <h3 className="mt-1 font-display text-4xl font-bold uppercase text-[#12151C]">
-                    Table Reserved for {confirmedBooking.guestName}
-                  </h3>
-                  <p className="mt-2 text-sm text-slate-600 max-w-md leading-relaxed">
-                    We are holding space for{' '}
-                    <strong className="font-semibold text-[#12151C]">
-                      {confirmedBooking.guestsCount} guests
-                    </strong>{' '}
-                    in the{' '}
-                    <strong className="font-semibold text-[#12151C]">
-                      {getZoneLabel(confirmedBooking.seatingZone)}
-                    </strong>{' '}
-                    on{' '}
-                    <span className="font-mono tabular-nums">
-                      {confirmedBooking.date}
-                    </span>{' '}
-                    at{' '}
-                    <span className="font-mono tabular-nums">
-                      {confirmedBooking.time} WITA
-                    </span>
-                    .
-                  </p>
-                  {confirmedBooking.notes && (
-                    <p className="mt-3 text-xs text-slate-500 border-t border-slate-200 pt-3">
-                      Note: {confirmedBooking.notes}
-                    </p>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setConfirmedBooking(null)}
-                  className="inline-flex items-center gap-2 border border-slate-300 px-4 py-2 text-xs font-semibold text-[#12151C] hover:border-[#0038A8] hover:text-[#0038A8] transition-colors cursor-pointer"
-                >
-                  Make Another Reservation
-                </button>
+          {/* Right Column: Offline Ordering & Seating Atmosphere Showcase */}
+          <div className="lg:col-span-7 bg-white border border-slate-200 p-6 sm:p-8 lg:p-10 flex flex-col justify-between gap-8">
+            <div className="space-y-6">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#0038A8] mb-2">
+                  Walk-In · Offline Counter Service
+                </p>
+                <h3 className="font-display font-bold uppercase text-3xl sm:text-4xl text-[#12151C] leading-[0.95] text-balance">
+                  Order In-Store · Visit Our Café
+                </h3>
+                <p className="mt-3 text-sm sm:text-base text-slate-600 leading-relaxed max-w-2xl">
+                  To preserve personal barista hospitality and freshly brewed
+                  quality, all food and coffee orders are placed and paid
+                  directly offline at our Narung Espresso &amp; Cashier Bar.
+                </p>
               </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-                <div>
-                  <h3 className="font-display font-bold uppercase text-3xl sm:text-4xl text-[#12151C] leading-none">
-                    Reserve a Table
-                  </h3>
-                  <p className="mt-2 text-sm text-slate-600">
-                    Live availability updates automatically based on your date
-                    and party size.
+
+              <div className="border border-[#0038A8]/20 bg-[#F4F7FC] p-5 flex items-start gap-3.5">
+                <div className="w-9 h-9 bg-[#0038A8] text-white inline-flex items-center justify-center shrink-0">
+                  <Store className="w-4 h-4 text-[#AEEE3A]" />
+                </div>
+                <div className="text-sm">
+                  <p className="font-semibold text-[#12151C]">
+                    Order &amp; Pay Directly at Our Cashier / Bar
+                  </p>
+                  <p className="mt-1 text-slate-600 leading-relaxed">
+                    Browse our Curated Menu Board above to plan your picks, then
+                    visit our Bali pavilion to order for dine-in or takeaway.
                   </p>
                 </div>
+              </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label
-                      htmlFor="res-name"
-                      className="block text-xs font-semibold text-slate-700 mb-1.5"
+              {/* Seating Atmosphere Highlights */}
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+                  Walk-In Seating Atmospheres
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {SEATING_ZONES.map((zone, idx) => (
+                    <div
+                      key={zone.id}
+                      className="border border-slate-200 bg-white p-4 flex flex-col justify-between gap-2"
                     >
-                      Full Name
-                    </label>
-                    <input
-                      id="res-name"
-                      type="text"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Made Pratama"
-                      className="w-full border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-[#12151C] placeholder:text-slate-400 focus:border-[#0038A8] focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="res-phone"
-                      className="block text-xs font-semibold text-slate-700 mb-1.5"
-                    >
-                      WhatsApp / Phone
-                    </label>
-                    <input
-                      id="res-phone"
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+62 812-3456-7890"
-                      className="w-full border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-[#12151C] placeholder:text-slate-400 focus:border-[#0038A8] focus:outline-none"
-                    />
-                  </div>
+                      <div>
+                        <span className="font-mono text-xs text-[#0038A8] tabular-nums">
+                          0{idx + 1}
+                        </span>
+                        <h4 className="mt-1 text-sm font-semibold text-[#12151C]">
+                          {zone.label}
+                        </h4>
+                      </div>
+                      <p className="text-xs text-slate-600 leading-relaxed">
+                        {zone.description}
+                      </p>
+                    </div>
+                  ))}
                 </div>
+              </div>
+            </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label
-                      htmlFor="res-date"
-                      className="block text-xs font-semibold text-slate-700 mb-1.5"
-                    >
-                      Date
-                    </label>
-                    <input
-                      id="res-date"
-                      type="date"
-                      min={getTodayBaliDate()}
-                      value={date}
-                      onChange={(e) => setDate(e.target.value)}
-                      className="w-full border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono tabular-nums text-[#12151C] focus:border-[#0038A8] focus:outline-none"
-                    />
-                  </div>
+            <div className="pt-6 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-5 text-xs text-slate-600">
+                <span className="inline-flex items-center gap-1.5 font-medium text-[#12151C]">
+                  <Phone className="w-3.5 h-3.5 text-[#0038A8]" />
+                  <span className="font-mono tabular-nums">{VENUE_INFO.phone}</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-medium text-[#12151C]">
+                  <Instagram className="w-3.5 h-3.5 text-[#0038A8]" />
+                  <span>{VENUE_INFO.instagram}</span>
+                </span>
+              </div>
 
-                  <div>
-                    <label
-                      htmlFor="res-time"
-                      className="block text-xs font-semibold text-slate-700 mb-1.5"
-                    >
-                      Time (WITA)
-                    </label>
-                    <select
-                      id="res-time"
-                      value={time}
-                      onChange={(e) => setTime(e.target.value)}
-                      className="w-full border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono tabular-nums text-[#12151C] focus:border-[#0038A8] focus:outline-none"
-                    >
-                      {(slots.length > 0
-                        ? slots.map((s) => s.time)
-                        : ['08:30', '10:00', '12:30', '15:30', '17:30', '19:30']
-                      ).map((slotTime) => {
-                        const slotInfo = slots.find((s) => s.time === slotTime);
-                        const zoneAvail = slotInfo?.zones?.[seating];
-                        const statusLabel = zoneAvail
-                          ? zoneAvail.available
-                            ? `${zoneAvail.remainingSeats} seats`
-                            : 'Unavailable'
-                          : '';
-                        return (
-                          <option key={slotTime} value={slotTime}>
-                            {slotTime}
-                            {statusLabel ? ` · ${statusLabel}` : ''}
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="res-guests"
-                      className="block text-xs font-semibold text-slate-700 mb-1.5"
-                    >
-                      Guests
-                    </label>
-                    <select
-                      id="res-guests"
-                      value={guests}
-                      onChange={(e) => setGuests(e.target.value)}
-                      className="w-full border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono tabular-nums text-[#12151C] focus:border-[#0038A8] focus:outline-none"
-                    >
-                      <option value="1">1 Guest</option>
-                      <option value="2">2 Guests</option>
-                      <option value="4">4 Guests</option>
-                      <option value="6">6 Guests</option>
-                      <option value="8+">8 Guests</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Seating Zone Selector with Live Remaining Seat Counts */}
-                <div>
-                  <span className="block text-xs font-semibold text-slate-700 mb-2">
-                    Preferred Seating Zone
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    {SEATING_ZONES.map((zone) => {
-                      const active = seating === zone.id;
-                      const zoneStat = activeSlot?.zones?.[zone.id];
-                      const remaining = zoneStat?.remainingSeats;
-                      const isAvailable = zoneStat ? zoneStat.available : true;
-
-                      return (
-                        <button
-                          key={zone.id}
-                          type="button"
-                          onClick={() => setSeating(zone.id)}
-                          className={`px-3.5 py-2.5 text-left border transition-colors cursor-pointer ${
-                            active
-                              ? 'border-[#0038A8] bg-[#0038A8] text-white'
-                              : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400'
-                          }`}
-                        >
-                          <p className="text-xs font-semibold leading-snug">
-                            {zone.label}
-                          </p>
-                          {typeof remaining === 'number' && (
-                            <p
-                              className={`mt-0.5 font-mono text-[11px] tabular-nums ${
-                                active
-                                  ? 'text-white/80'
-                                  : isAvailable
-                                  ? 'text-slate-500'
-                                  : 'text-red-600'
-                              }`}
-                            >
-                              {isAvailable
-                                ? `${remaining} seats left`
-                                : 'Slot full'}
-                            </p>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="res-notes"
-                    className="block text-xs font-semibold text-slate-700 mb-1.5"
-                  >
-                    Order Selection or Special Request (Optional)
-                  </label>
-                  <textarea
-                    id="res-notes"
-                    rows={2}
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="e.g. Oat milk substitution, shaded umbrella table, or pre-ordered items"
-                    className="w-full border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#12151C] placeholder:text-slate-400 focus:border-[#0038A8] focus:outline-none"
-                  />
-                </div>
-
-                {error && (
-                  <div
-                    role="alert"
-                    className="border border-red-200 bg-red-50 p-3.5 text-xs text-red-700 space-y-2"
-                  >
-                    <p className="font-medium">{error}</p>
-                    {alternatives &&
-                      (alternatives.sameTimeZones.length > 0 ||
-                        alternatives.sameZoneTimes.length > 0) && (
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          {alternatives.sameTimeZones.map((altZone) => (
-                            <button
-                              key={altZone}
-                              type="button"
-                              onClick={() => {
-                                setSeating(altZone);
-                                setError('');
-                                setAlternatives(null);
-                              }}
-                              className="px-2.5 py-1 bg-white border border-red-300 text-[#12151C] font-semibold hover:border-[#0038A8] cursor-pointer"
-                            >
-                              Switch to {getZoneLabel(altZone)}
-                            </button>
-                          ))}
-                          {alternatives.sameZoneTimes.slice(0, 3).map((altTime) => (
-                            <button
-                              key={altTime}
-                              type="button"
-                              onClick={() => {
-                                setTime(altTime);
-                                setError('');
-                                setAlternatives(null);
-                              }}
-                              className="px-2.5 py-1 bg-white border border-red-300 text-[#12151C] font-mono font-semibold hover:border-[#0038A8] cursor-pointer"
-                            >
-                              Try {altTime}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                  </div>
-                )}
-
-                <div className="pt-1 flex flex-wrap items-center justify-between gap-4">
-                  <span className="text-xs text-slate-500">
-                    90-min table window · Instant confirmation
-                  </span>
-
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="inline-flex items-center gap-3 bg-[#12151C] text-white pl-5 pr-2 py-2 text-xs font-semibold hover:bg-[#0038A8] transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0038A8]"
-                  >
-                    <span>
-                      {submitting ? 'Confirming...' : 'Confirm Reservation'}
-                    </span>
-                    <span className="w-6 h-6 bg-[#AEEE3A] text-[#12151C] inline-flex items-center justify-center">
-                      <ArrowRight className="w-3.5 h-3.5 stroke-[2.25]" />
-                    </span>
-                  </button>
-                </div>
-              </form>
-            )}
+              <a
+                href="#menu"
+                className="inline-flex items-center gap-3 bg-[#12151C] text-white pl-5 pr-2 py-2 text-xs font-semibold hover:bg-[#0038A8] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0038A8]"
+              >
+                <span>Browse Full Menu</span>
+                <span className="w-6 h-6 bg-[#AEEE3A] text-[#12151C] inline-flex items-center justify-center">
+                  <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.25]" />
+                </span>
+              </a>
+            </div>
           </div>
         </div>
       </div>

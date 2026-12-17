@@ -40,7 +40,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenStaffPortal }) => {
               Menu
             </a>
             <a href="#visit" className="hover:text-[#AEEE3A] transition-colors">
-              Reserve
+              Visit
             </a>
             <button
               type="button"

@@ -2,13 +2,9 @@ import React, { useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Plus,
-  Minus,
-  ShoppingBag,
   Coffee,
   FolderOpen,
-  QrCode,
-  X,
+  Store,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -22,11 +18,6 @@ import { MenuCategoryIcon } from './NarungMenuIcons';
 interface MenuShowcaseSectionProps {
   spaces: ShowcaseCard[];
   menuItems: MenuItem[];
-  tray: Record<string, number>;
-  onUpdateQty: (itemId: string, delta: number) => void;
-  onClearTray: () => void;
-  onSendTrayToReservation: () => void;
-  onOpenCheckout: () => void;
 }
 
 function formatIdr(amount: number): string {
@@ -36,11 +27,6 @@ function formatIdr(amount: number): string {
 export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
   spaces,
   menuItems,
-  tray,
-  onUpdateQty,
-  onClearTray,
-  onSendTrayToReservation,
-  onOpenCheckout,
 }) => {
   const [carouselIdx, setCarouselIdx] = useState(1);
   // Start with Coffee folder open so visitors immediately see the stacked-folder experience
@@ -48,7 +34,6 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
   const [selectedItemId, setSelectedItemId] = useState<string | null>(
     'kopi-susu-narung'
   );
-  const [trayOpen, setTrayOpen] = useState(false);
   const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
 
   const publicMenuItems = menuItems.filter((item) => item.isAvailable !== false);
@@ -71,20 +56,6 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
 
   const selectedItem =
     filteredItems.find((item) => item.id === selectedItemId) ?? filteredItems[0];
-
-  const trayEntries = Object.entries(tray)
-    .filter(([, qty]) => qty > 0)
-    .map(([id, qty]) => ({
-      item: publicMenuItems.find((m) => m.id === id) as MenuItem,
-      qty,
-    }))
-    .filter((entry) => Boolean(entry.item));
-
-  const totalCount = trayEntries.reduce((sum, e) => sum + e.qty, 0);
-  const totalPrice = trayEntries.reduce(
-    (sum, e) => sum + e.item.priceIdr * e.qty,
-    0
-  );
 
   const handleOpenFolder = (category: MenuCategory) => {
     setActiveCategory(category);
@@ -109,7 +80,7 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
       className="editorial-grid-bg bg-white py-16 lg:py-24 border-b border-slate-200"
     >
       <div className="max-w-[1320px] mx-auto px-6 lg:px-10">
-        {/* Section Index Header matching reference "(B)" */}
+        {/* Section Index Header */}
         <div className="border-t border-slate-200 pt-5 mb-8 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <span className="w-7 h-7 rounded-full border border-slate-400 text-xs font-medium text-[#12151C] inline-flex items-center justify-center shrink-0">
@@ -242,8 +213,9 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                 Curated Menu Board
               </h2>
               <p className="mt-2 text-sm text-slate-600 max-w-lg">
-                Click any menu folder below to inspect every variety inside, view
-                tasting notes, and add items to your visit tray.
+                Browse every category folder to inspect our drinks, pastries,
+                and kitchen plates. All orders are placed directly in-store at
+                our espresso &amp; cashier bar.
               </p>
             </div>
 
@@ -259,33 +231,10 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
               >
                 All Menu ({publicMenuItems.length})
               </button>
-
-              <button
-                type="button"
-                onClick={() => setTrayOpen((prev) => !prev)}
-                className="inline-flex items-center gap-2 border border-[#12151C] bg-white hover:bg-[#12151C] hover:text-white px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <ShoppingBag className="w-3.5 h-3.5" />
-                <span>Visit Tray</span>
-                <span className="font-mono tabular-nums bg-[#AEEE3A] text-[#12151C] px-1.5 py-0.5 text-[11px] font-bold">
-                  {totalCount}
-                </span>
-              </button>
-
-              {totalCount > 0 && (
-                <button
-                  type="button"
-                  onClick={onOpenCheckout}
-                  className="inline-flex items-center gap-2 bg-[#0038A8] text-white px-3.5 py-2 text-xs font-semibold hover:bg-[#002B82] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <QrCode className="w-3.5 h-3.5 text-[#AEEE3A]" />
-                  <span>Bayar QRIS</span>
-                </button>
-              )}
             </div>
           </div>
 
-          {/* 4 Stacked Blue File-Folder Cards (inspired by layered blue folder visual) */}
+          {/* 4 Stacked Blue File-Folder Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-7 mb-10 pt-3">
             {MENU_FOLDERS.map((folder) => {
               const isActive = activeCategory === folder.category;
@@ -397,7 +346,6 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
 
                     {/* Folder Face Content Overlay */}
                     <div className="absolute inset-0 p-5 flex flex-col justify-between">
-                      {/* Top row: Icon left (matching translucent icon silhouette) + Underlined Title right */}
                       <div className="flex items-start justify-between gap-2 pt-2">
                         <div
                           className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all ${
@@ -426,7 +374,6 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                         </div>
                       </div>
 
-                      {/* Bottom row: Folder details & open status */}
                       <div className="flex items-end justify-between gap-2">
                         <div>
                           <p
@@ -462,118 +409,6 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
             })}
           </div>
 
-          {/* Expandable Visit Pre-Order Tray */}
-          {trayOpen && (
-            <div className="mb-8 border border-[#0038A8]/25 bg-[#F4F7FC] p-5 sm:p-6">
-              <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-200">
-                <div>
-                  <h3 className="text-sm font-semibold text-[#12151C]">
-                    Your Visit Selection
-                  </h3>
-                  <p className="text-xs text-slate-600">
-                    Attach this selection to a table reservation so we prepare it
-                    fresh upon arrival.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setTrayOpen(false)}
-                  aria-label="Close tray"
-                  className="w-8 h-8 inline-flex items-center justify-center text-slate-500 hover:text-[#12151C] cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {trayEntries.length === 0 ? (
-                <p className="py-6 text-sm text-slate-500">
-                  No items selected yet. Click Add next to any menu item below.
-                </p>
-              ) : (
-                <div className="pt-4 space-y-3">
-                  {trayEntries.map(({ item, qty }) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between gap-4 text-sm"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-medium text-[#12151C] truncate">
-                          {item.name}
-                        </p>
-                        <p className="text-xs text-slate-500 tabular-nums">
-                          {formatIdr(item.priceIdr)} each
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onUpdateQty(item.id, -1)}
-                          aria-label={`Decrease quantity of ${item.name}`}
-                          className="w-7 h-7 border border-slate-300 bg-white inline-flex items-center justify-center hover:bg-slate-100 cursor-pointer"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <span className="w-6 text-center font-mono text-xs tabular-nums">
-                          {qty}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onUpdateQty(item.id, 1)}
-                          aria-label={`Increase quantity of ${item.name}`}
-                          className="w-7 h-7 border border-slate-300 bg-white inline-flex items-center justify-center hover:bg-slate-100 cursor-pointer"
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-
-                  <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                      <span className="text-xs text-slate-500 mr-2">
-                        Estimated Total:
-                      </span>
-                      <span className="font-mono text-base font-semibold text-[#12151C] tabular-nums">
-                        IDR {totalPrice.toLocaleString('id-ID')}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={onClearTray}
-                        className="text-xs font-medium text-slate-600 hover:text-[#12151C] cursor-pointer mr-1"
-                      >
-                        Clear
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTrayOpen(false);
-                          onSendTrayToReservation();
-                        }}
-                        className="inline-flex items-center gap-2 border border-[#12151C] bg-white text-[#12151C] px-3.5 py-2 text-xs font-semibold hover:bg-[#12151C] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <span>Attach to Reservation</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTrayOpen(false);
-                          onOpenCheckout();
-                        }}
-                        className="inline-flex items-center gap-2 bg-[#0038A8] text-white px-4 py-2 text-xs font-semibold hover:bg-[#002B82] transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <QrCode className="w-3.5 h-3.5 text-[#AEEE3A]" />
-                        <span>Bayar QRIS / Checkout</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
           {/* Opened Folder Directory Panel */}
           <div className="border border-[#0038A8]/25 bg-white shadow-sm">
             {/* Folder Directory Header Bar */}
@@ -606,20 +441,17 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                 {/* Left: Varieties List inside the Opened Folder */}
                 <div className="lg:col-span-7 divide-y divide-slate-200 border-b lg:border-b-0 lg:border-r border-slate-200">
                   {filteredItems.map((item) => {
-                    const qty = tray[item.id] || 0;
                     const isSelected = selectedItem?.id === item.id;
                     return (
-                      <div
+                      <button
                         key={item.id}
-                        className={`p-5 flex items-start justify-between gap-4 transition-colors ${
+                        type="button"
+                        onClick={() => setSelectedItemId(item.id)}
+                        className={`w-full p-5 flex items-start justify-between gap-4 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0038A8] ${
                           isSelected ? 'bg-[#F0F6FF]' : 'bg-white hover:bg-slate-50'
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => setSelectedItemId(item.id)}
-                          className="min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0038A8]"
-                        >
+                        <div className="min-w-0 flex-1">
                           <div className="flex items-baseline gap-2 flex-wrap">
                             <h3
                               className={`text-base font-semibold ${
@@ -642,50 +474,14 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                             <span aria-hidden="true"> · </span>
                             {item.serving}
                           </p>
-                        </button>
+                        </div>
 
-                        <div className="flex flex-col items-end gap-2 shrink-0">
+                        <div className="shrink-0 text-right">
                           <span className="font-mono text-sm font-semibold text-[#12151C] tabular-nums">
                             {formatIdr(item.priceIdr)}
                           </span>
-
-                          {qty === 0 ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedItemId(item.id);
-                                onUpdateQty(item.id, 1);
-                              }}
-                              className="inline-flex items-center gap-1 border border-slate-300 bg-white hover:border-[#0038A8] hover:text-[#0038A8] px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors cursor-pointer"
-                            >
-                              <Plus className="w-3 h-3" />
-                              <span>Add</span>
-                            </button>
-                          ) : (
-                            <div className="inline-flex items-center border border-[#0038A8] bg-[#0038A8] text-white">
-                              <button
-                                type="button"
-                                onClick={() => onUpdateQty(item.id, -1)}
-                                aria-label={`Remove one ${item.name}`}
-                                className="w-7 h-7 inline-flex items-center justify-center hover:bg-white/15 cursor-pointer"
-                              >
-                                <Minus className="w-3 h-3" />
-                              </button>
-                              <span className="w-6 text-center font-mono text-xs tabular-nums">
-                                {qty}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => onUpdateQty(item.id, 1)}
-                                aria-label={`Add one more ${item.name}`}
-                                className="w-7 h-7 inline-flex items-center justify-center hover:bg-white/15 cursor-pointer"
-                              >
-                                <Plus className="w-3 h-3" />
-                              </button>
-                            </div>
-                          )}
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -764,22 +560,16 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                       </div>
 
                       <div className="pt-4 border-t border-slate-200 flex items-center justify-between gap-4">
-                        <button
-                          type="button"
-                          onClick={() => onUpdateQty(selectedItem.id, 1)}
-                          className="inline-flex items-center gap-2.5 bg-[#12151C] text-white pl-4 pr-2 py-2 text-xs font-semibold hover:bg-[#0038A8] transition-colors cursor-pointer"
+                        <div className="flex items-center gap-2 text-xs text-slate-600">
+                          <Store className="w-4 h-4 text-[#0038A8] shrink-0" />
+                          <span>Order in-store at our Espresso &amp; Cashier Bar</span>
+                        </div>
+                        <a
+                          href="#visit"
+                          className="text-xs font-semibold text-[#0038A8] hover:text-[#12151C] whitespace-nowrap shrink-0 transition-colors"
                         >
-                          <span>Add to Visit Tray</span>
-                          <span className="w-6 h-6 bg-[#AEEE3A] text-[#12151C] inline-flex items-center justify-center">
-                            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                          </span>
-                        </button>
-
-                        {(tray[selectedItem.id] || 0) > 0 && (
-                          <span className="font-mono text-xs font-semibold text-[#0038A8] tabular-nums">
-                            {tray[selectedItem.id]} in tray
-                          </span>
-                        )}
+                          Visit Us →
+                        </a>
                       </div>
                     </div>
                   )}

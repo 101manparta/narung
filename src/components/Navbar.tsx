@@ -3,7 +3,7 @@ import { ArrowUpRight, Menu, X } from 'lucide-react';
 import { NarungLogo } from './NarungLogo';
 
 interface NavbarProps {
-  onReserveClick: () => void;
+  onVisitClick: () => void;
 }
 
 const NAV_LINKS = [
@@ -14,7 +14,7 @@ const NAV_LINKS = [
   { label: 'Visit', href: '#visit' },
 ];
 
-export const Navbar: React.FC<NavbarProps> = ({ onReserveClick }) => {
+export const Navbar: React.FC<NavbarProps> = ({ onVisitClick }) => {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -64,10 +64,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onReserveClick }) => {
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
-            onClick={onReserveClick}
+            onClick={onVisitClick}
             className="hidden sm:inline-flex items-center gap-2.5 bg-white text-[#12151C] pl-4 pr-2 py-1.5 text-xs font-semibold tracking-tight hover:bg-[#F1F5F9] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AEEE3A]"
           >
-            <span>Reserve Table</span>
+            <span>Visit Us</span>
             <span className="w-6 h-6 bg-[#AEEE3A] text-[#12151C] inline-flex items-center justify-center">
               <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.25]" />
             </span>
@@ -104,11 +104,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onReserveClick }) => {
             type="button"
             onClick={() => {
               setMobileOpen(false);
-              onReserveClick();
+              onVisitClick();
             }}
             className="w-full inline-flex items-center justify-between bg-white text-[#12151C] px-4 py-2.5 text-sm font-semibold cursor-pointer"
           >
-            <span>Reserve Table</span>
+            <span>Visit Us</span>
             <span className="w-6 h-6 bg-[#AEEE3A] text-[#12151C] inline-flex items-center justify-center">
               <ArrowUpRight className="w-4 h-4" />
             </span>
