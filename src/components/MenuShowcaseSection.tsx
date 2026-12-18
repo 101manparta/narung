@@ -240,7 +240,7 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
           </div>
 
           {/* 4 Stacked Blue File-Folder Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-7 mb-10 pt-3">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6 lg:gap-7 mb-10 pt-3">
             {MENU_FOLDERS.map((folder) => {
               const isActive = activeCategory === folder.category;
               const folderItems = publicMenuItems.filter(
@@ -350,10 +350,10 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                     </svg>
 
                     {/* Folder Face Content Overlay */}
-                    <div className="absolute inset-0 p-5 flex flex-col justify-between">
-                      <div className="flex items-start justify-between gap-2 pt-2">
+                    <div className="absolute inset-0 p-3 sm:p-5 flex flex-col justify-between">
+                      <div className="flex items-start justify-between gap-1.5 sm:gap-2 pt-1 sm:pt-2">
                         <div
-                          className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all ${
+                          className={`w-8 h-8 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl flex items-center justify-center transition-all shrink-0 ${
                             isActive
                               ? 'bg-[#0B1936] text-white border border-white/25 shadow-[inset_0_2px_4px_rgba(255,255,255,0.16),0_6px_14px_rgba(0,18,64,0.35)]'
                               : 'bg-[#10234A] text-white border border-white/40 shadow-[inset_0_2px_4px_rgba(255,255,255,0.12),0_4px_10px_rgba(11,37,89,0.22)]'
@@ -361,14 +361,14 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                         >
                           <MenuCategoryIcon
                             category={folder.category}
-                            className="w-8 h-8"
+                            className="w-5 h-5 sm:w-8 sm:h-8"
                             accentColor="#AEEE3A"
                           />
                         </div>
 
-                        <div className="text-right pt-1.5">
+                        <div className="text-right pt-0.5 sm:pt-1.5">
                           <span
-                            className={`font-display text-lg sm:text-xl font-bold tracking-wide uppercase border-b-2 pb-0.5 ${
+                            className={`font-display text-sm sm:text-xl font-bold tracking-wide uppercase border-b-2 pb-0.5 whitespace-nowrap ${
                               isActive
                                 ? 'text-white border-[#AEEE3A]'
                                 : 'text-[#0B2559] border-[#0B2559]/60'
@@ -379,17 +379,17 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-end justify-between gap-2">
-                        <div>
+                      <div className="flex items-end justify-between gap-1.5 sm:gap-2">
+                        <div className="min-w-0">
                           <p
-                            className={`text-xs font-medium ${
+                            className={`text-[10px] sm:text-xs font-medium truncate ${
                               isActive ? 'text-white/85' : 'text-[#0B2559]/80'
                             }`}
                           >
                             {folder.tagline}
                           </p>
                           <p
-                            className={`mt-0.5 font-mono text-xs tabular-nums font-semibold ${
+                            className={`mt-0.5 font-mono text-[9px] sm:text-xs tabular-nums font-semibold truncate ${
                               isActive ? 'text-white' : 'text-[#0B2559]'
                             }`}
                           >
@@ -398,7 +398,7 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                         </div>
 
                         <span
-                          className={`text-[11px] font-semibold whitespace-nowrap shrink-0 px-2 py-0.5 ${
+                          className={`text-[9px] sm:text-[11px] font-semibold whitespace-nowrap shrink-0 px-1.5 sm:px-2 py-0.5 ${
                             isActive
                               ? 'bg-[#AEEE3A] text-[#12151C]'
                               : 'bg-white/75 text-[#0038A8]'
@@ -444,7 +444,7 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                 className="grid grid-cols-1 lg:grid-cols-12"
               >
                 {/* Left: Collectible Museum-Ticket Menu Cards inside Opened Folder */}
-                <div className="lg:col-span-7 bg-[#0B0D12] p-4 sm:p-6 space-y-4 border-b lg:border-b-0 lg:border-r border-slate-200">
+                <div className="lg:col-span-7 bg-[#0B0D12] p-3 sm:p-6 space-y-3 sm:space-y-4 border-b lg:border-b-0 lg:border-r border-slate-200">
                   {filteredItems.length === 0 ? (
                     <div className="border border-white/15 bg-white/5 p-8 text-center text-sm text-white/75">
                       No items are currently listed in this folder.
@@ -460,14 +460,14 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                           type="button"
                           onClick={() => setSelectedItemId(item.id)}
                           aria-pressed={isSelected}
-                          className={`group w-full flex flex-col sm:flex-row items-stretch text-left transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#AEEE3A] ${
+                          className={`group w-full flex flex-row items-stretch text-left transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#AEEE3A] ${
                             isSelected
                               ? 'ring-2 ring-[#AEEE3A] -translate-y-0.5 shadow-[0_14px_30px_rgba(0,0,0,0.55)]'
                               : 'ring-1 ring-white/15 opacity-95 hover:opacity-100 hover:-translate-y-0.5 hover:ring-white/45'
                           }`}
                         >
-                          {/* Ticket Left Panel: Artwork / Uploaded Photo */}
-                          <div className="sm:w-[35%] h-40 sm:h-auto shrink-0 overflow-hidden bg-[#14171F]">
+                          {/* Ticket Left Panel: Python Artwork / Uploaded Photo (Consistent horizontal geometry on mobile & desktop) */}
+                          <div className="w-[29%] sm:w-[35%] min-h-[122px] sm:min-h-[164px] shrink-0 overflow-hidden bg-[#14171F]">
                             <MenuTicketArtwork
                               item={item}
                               className="w-full h-full transition-transform duration-300 group-hover:scale-[1.03]"
@@ -475,20 +475,20 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                           </div>
 
                           {/* Ticket Center Panel: Archival Paper Body */}
-                          <div className="flex-1 min-w-0 bg-[#EAE8E1] p-4 sm:p-5 flex flex-col justify-between">
+                          <div className="flex-1 min-w-0 bg-[#EAE8E1] p-2.5 sm:p-5 flex flex-col justify-between">
                             <div>
-                              <div className="flex items-start justify-between gap-2">
-                                <h3 className="font-display font-extrabold uppercase tracking-tight text-xl sm:text-[1.4rem] leading-[0.98] text-[#12151C]">
+                              <div className="flex items-start justify-between gap-1.5 sm:gap-2">
+                                <h3 className="font-display font-extrabold uppercase tracking-tight text-[15px] sm:text-[1.4rem] leading-[0.98] text-[#12151C]">
                                   {item.name}
                                 </h3>
                                 {isSelected && (
-                                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#0038A8] shrink-0 pt-0.5">
+                                  <span className="text-[8px] sm:text-[10px] font-bold uppercase tracking-wider text-[#0038A8] shrink-0 pt-0.5">
                                     Active
                                   </span>
                                 )}
                               </div>
 
-                              <p className="mt-1.5 text-[11px] font-medium text-[#4A4944]">
+                              <p className="mt-1 sm:mt-1.5 text-[9px] sm:text-[11px] font-medium text-[#4A4944] leading-tight">
                                 {item.category}
                                 <span aria-hidden="true"> · </span>
                                 {item.serving}
@@ -502,13 +502,13 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                                 )}
                               </p>
 
-                              <p className="mt-2 text-xs sm:text-[13px] text-[#2B2A26] leading-snug line-clamp-2">
+                              <p className="mt-1 sm:mt-2 text-[10px] sm:text-[13px] text-[#2B2A26] leading-snug line-clamp-2">
                                 {item.notes}
                               </p>
                             </div>
 
-                            <div className="mt-4 pt-2.5 border-t border-black/10 flex items-end justify-between gap-3">
-                              <div className="min-w-0 text-[10px] leading-tight text-[#4A4944]">
+                            <div className="mt-2 sm:mt-4 pt-1.5 sm:pt-2.5 border-t border-black/10 flex items-end justify-between gap-2 sm:gap-3">
+                              <div className="min-w-0 text-[8px] sm:text-[10px] leading-tight text-[#4A4944]">
                                 <p className="font-medium text-[#292824] truncate">
                                   Narung Coffee &amp; Eatery
                                 </p>
@@ -516,39 +516,39 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                                   {item.origin || 'Freshly Crafted Daily'}
                                 </p>
                               </div>
-                              <span className="font-display font-extrabold uppercase tracking-tight text-base sm:text-lg leading-none text-[#12151C] shrink-0">
+                              <span className="font-display font-extrabold uppercase tracking-tight text-xs sm:text-lg leading-none text-[#12151C] shrink-0">
                                 NARUNG
                               </span>
                             </div>
                           </div>
 
-                          {/* Ticket Right Panel: Perforated Barcode Stub */}
-                          <div className="relative sm:w-[116px] shrink-0 bg-[#EAE8E1] border-t sm:border-t-0 sm:border-l border-dashed border-black/25 px-4 py-3 sm:px-3 sm:py-4 flex sm:flex-col items-center sm:items-stretch justify-between gap-3">
+                          {/* Ticket Right Panel: Perforated Barcode Stub (Always vertical ticket stub on both mobile & desktop) */}
+                          <div className="relative w-[68px] sm:w-[116px] shrink-0 bg-[#EAE8E1] border-l border-dashed border-black/25 px-1.5 py-2 sm:px-3 sm:py-4 flex flex-col items-stretch justify-between gap-2 sm:gap-3">
                             {/* Die-cut top & bottom perforation notches */}
                             <span
                               aria-hidden="true"
-                              className="hidden sm:block absolute -top-2 -left-2 w-4 h-4 rounded-full bg-[#0B0D12]"
+                              className="absolute -top-1.5 -left-1.5 sm:-top-2 sm:-left-2 w-3 h-3 sm:w-4 sm:h-4 rounded-full bg-[#0B0D12]"
                             />
                             <span
                               aria-hidden="true"
-                              className="hidden sm:block absolute -bottom-2 -left-2 w-4 h-4 rounded-full bg-[#0B0D12]"
+                              className="absolute -bottom-1.5 -left-1.5 sm:-bottom-2 sm:-left-2 w-3 h-3 sm:w-4 sm:h-4 rounded-full bg-[#0B0D12]"
                             />
 
                             <div className="text-left">
-                              <p className="font-mono text-xs sm:text-[13px] font-bold text-[#0038A8] tabular-nums leading-none">
+                              <p className="font-mono text-[10px] sm:text-[13px] font-bold text-[#0038A8] tabular-nums leading-none">
                                 {formatIdr(item.priceIdr)}
                               </p>
-                              <p className="mt-1 font-mono text-[10px] text-[#4A4944] tabular-nums leading-tight">
+                              <p className="mt-0.5 sm:mt-1 font-mono text-[8px] sm:text-[10px] text-[#4A4944] tabular-nums leading-tight">
                                 Pass No. {String(idx + 1).padStart(2, '0')}
                               </p>
                             </div>
 
-                            <div className="flex items-center justify-end sm:justify-between gap-2">
+                            <div className="flex items-center justify-between gap-1 sm:gap-2">
                               <TicketBarcode
                                 seed={`${item.id}-${serial}`}
-                                className="w-10 h-10 sm:w-11 sm:h-24 shrink-0"
+                                className="w-7 h-16 sm:w-11 sm:h-24 shrink-0"
                               />
-                              <span className="font-mono text-[9px] tracking-[0.12em] text-[#2B2A26] tabular-nums select-none sm:[writing-mode:vertical-rl] sm:rotate-180">
+                              <span className="font-mono text-[7px] sm:text-[9px] tracking-[0.08em] sm:tracking-[0.12em] text-[#2B2A26] tabular-nums select-none [writing-mode:vertical-rl] rotate-180">
                                 {serial}
                               </span>
                             </div>

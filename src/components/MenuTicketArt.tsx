@@ -344,21 +344,44 @@ const EditorialSvgPrint: React.FC<{ item: MenuItem }> = ({ item }) => {
   );
 };
 
+const GENERATED_MENU_IDS = new Set([
+  'kopi-susu-narung',
+  'kintamani-v60',
+  'narung-dirty-latte',
+  'flat-white',
+  'espresso-tonic-yuzu',
+  'uji-matcha-cloud',
+  'roasted-hojicha',
+  'lychee-breeze-tea',
+  'almond-croissant',
+  'butter-croissant',
+  'burnt-cheesecake',
+  'pain-au-chocolat',
+  'narung-crispy-chicken-bowl',
+  'truffle-egg-brioche',
+  'garlic-aglio-pasta',
+  'cassava-truffle-fries',
+]);
+
 export const MenuTicketArtwork: React.FC<MenuTicketArtworkProps> = ({
   item,
   className = '',
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
 
+  const imageSrc =
+    item.imageUrl ||
+    (GENERATED_MENU_IDS.has(item.id) ? `/assets/menu/${item.id}.png` : undefined);
+
   useEffect(() => {
     setImgFailed(false);
-  }, [item.imageUrl]);
+  }, [imageSrc]);
 
-  if (item.imageUrl && !imgFailed) {
+  if (imageSrc && !imgFailed) {
     return (
       <div className={`relative overflow-hidden bg-slate-900 ${className}`}>
         <img
-          src={item.imageUrl}
+          src={imageSrc}
           alt={item.name}
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
