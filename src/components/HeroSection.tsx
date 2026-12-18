@@ -87,7 +87,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onExploreMenu }) => {
                 className="bg-white/14 backdrop-blur-md border border-white/25 p-5 sm:p-6 max-w-sm"
               >
                 <p className="text-xs font-medium text-white/80 tracking-wide mb-2">
-                  — {slide.eyebrow}
+                  {slide.eyebrow}
                 </p>
                 <p className="text-base sm:text-lg font-medium leading-snug text-white">
                   {slide.caption}

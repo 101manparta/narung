@@ -81,7 +81,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     headline: 'YUK NGOPI.',
     eyebrow: 'Take a Coffee Break',
     caption:
-      'Open-air concrete pavilion nestled beside coconut palms and rice paddies—brewed daily from 08:00.',
+      'Open-air concrete pavilion nestled beside coconut palms and rice paddies, brewed daily from 08:00.',
     image: '/assets/aistudio/image_9820e9a8.png',
     imageAlt: 'Narung Coffee & Eatery concrete pavilion and palm-lined lawn seating',
     focusLabel: 'Outdoor Lawn & Pavilion',
@@ -115,7 +115,7 @@ export const SHOWCASE_CARDS: ShowcaseCard[] = [
     subtitle: 'Barista Roast',
     title: 'Signature Coffee & Espresso',
     description:
-      'Dialed-in daily on our Maquinos grinder—Kopi Susu Narung, velvety flat whites, and Bali Kintamani pour-overs.',
+      'Dialed-in daily on our Maquinos grinder: Kopi Susu Narung, velvety flat whites, and Bali Kintamani pour-overs.',
     image: '/assets/aistudio/image_5c7b9808.png',
     imageAlt: 'Espresso bar counter and coffee grinder at Narung Coffee',
     highlight: 'From IDR 28K',

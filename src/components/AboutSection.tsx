@@ -153,21 +153,15 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
 
               <ul className="mt-6 space-y-2 text-sm text-slate-600">
                 <li className="flex items-center gap-2.5">
-                  <span aria-hidden="true" className="text-[#0038A8] font-semibold">
-                    —
-                  </span>
+                  <span aria-hidden="true" className="w-1.5 h-1.5 bg-[#0038A8] shrink-0" />
                   <span>Single-origin Indonesian Arabica &amp; custom espresso roast</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <span aria-hidden="true" className="text-[#0038A8] font-semibold">
-                    —
-                  </span>
+                  <span aria-hidden="true" className="w-1.5 h-1.5 bg-[#0038A8] shrink-0" />
                   <span>Warm laminated pastries &amp; San Sebastian cheesecake</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <span aria-hidden="true" className="text-[#0038A8] font-semibold">
-                    —
-                  </span>
+                  <span aria-hidden="true" className="w-1.5 h-1.5 bg-[#0038A8] shrink-0" />
                   <span>Shaded outdoor lawn, umbrellas &amp; workspace-ready Wi-Fi</span>
                 </li>
               </ul>

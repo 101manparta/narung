@@ -63,7 +63,7 @@ const DEFAULT_SPACES: SpaceShowcaseRecord[] = [
     subtitle: 'Barista Roast',
     title: 'Signature Coffee & Espresso',
     description:
-      'Dialed-in daily on our Maquinos grinder—Kopi Susu Narung, velvety flat whites, and Bali Kintamani pour-overs.',
+      'Dialed-in daily on our Maquinos grinder: Kopi Susu Narung, velvety flat whites, and Bali Kintamani pour-overs.',
     image: '/assets/aistudio/image_5c7b9808.png',
     imageAlt: 'Espresso bar counter and coffee grinder at Narung Coffee',
     highlight: 'From IDR 28K',

@@ -70,7 +70,7 @@ export const ReserveVisitSection: React.FC = () => {
                   Drop By Anytime
                 </h2>
                 <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-                  No booking or online pre-order needed—walk in, pick your
+                  No booking or online pre-order needed, walk in, pick your
                   favorite spot, and order fresh at our counter.
                 </p>
               </div>
