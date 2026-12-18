@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
-import { getAdminPasscodeHash, saveAdminPasscodeHash } from './store.ts';
-
-// Derive a deterministic signing key across serverless cold starts whenever
-// SESSION_SECRET, ADMIN_PASSCODE, or SUPABASE_SERVICE_ROLE_KEY is configured.
-const EPHEMERAL_FALLBACK = crypto.randomBytes(32).toString('hex');
+import {
+  getAdminPasscodeHash,
+  getOrCreateLocalSessionSecret,
+  saveAdminPasscodeHash,
+} from './store.ts';
 
 function getSessionSigningKey(): string {
   const explicit = process.env.SESSION_SECRET?.trim();
@@ -24,7 +24,7 @@ function getSessionSigningKey(): string {
       .update(seed)
       .digest('hex');
   }
-  return EPHEMERAL_FALLBACK;
+  return getOrCreateLocalSessionSecret();
 }
 
 const SESSION_SIGNING_KEY = getSessionSigningKey();

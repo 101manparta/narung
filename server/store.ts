@@ -53,6 +53,7 @@ interface LocalStoreState {
   spaces: SpaceShowcaseRecord[];
   menuItems: MenuItemRecord[];
   adminPasscodeHash: string | null;
+  localSessionSecret?: string | null;
 }
 
 const DEFAULT_SPACES: SpaceShowcaseRecord[] = [
@@ -311,6 +312,7 @@ function readLocalStore(): LocalStoreState {
         spaces: DEFAULT_SPACES,
         menuItems: DEFAULT_MENU_ITEMS,
         adminPasscodeHash: null,
+        localSessionSecret: crypto.randomBytes(32).toString('hex'),
       };
       fs.writeFileSync(LOCAL_STORE_FILE, JSON.stringify(initial, null, 2), 'utf8');
       return initial;
@@ -321,6 +323,7 @@ function readLocalStore(): LocalStoreState {
       spaces: Array.isArray(parsed.spaces) ? parsed.spaces : DEFAULT_SPACES,
       menuItems: Array.isArray(parsed.menuItems) ? parsed.menuItems : DEFAULT_MENU_ITEMS,
       adminPasscodeHash: parsed.adminPasscodeHash ?? null,
+      localSessionSecret: parsed.localSessionSecret ?? null,
     };
   } catch (error) {
     console.error('Failed to read local store:', error);
@@ -328,6 +331,7 @@ function readLocalStore(): LocalStoreState {
       spaces: DEFAULT_SPACES,
       menuItems: DEFAULT_MENU_ITEMS,
       adminPasscodeHash: null,
+      localSessionSecret: null,
     };
   }
 }
@@ -337,6 +341,21 @@ function writeLocalStore(state: LocalStoreState): void {
     fs.mkdirSync(LOCAL_DATA_DIR, { recursive: true });
   }
   fs.writeFileSync(LOCAL_STORE_FILE, JSON.stringify(state, null, 2), 'utf8');
+}
+
+export function getOrCreateLocalSessionSecret(): string {
+  const state = readLocalStore();
+  if (state.localSessionSecret && state.localSessionSecret.length >= 32) {
+    return state.localSessionSecret;
+  }
+  const secret = crypto.randomBytes(32).toString('hex');
+  state.localSessionSecret = secret;
+  try {
+    writeLocalStore(state);
+  } catch {
+    // Use generated secret in memory if filesystem is unavailable
+  }
+  return secret;
 }
 
 /* ---------------- ADMIN CONFIG ---------------- */
@@ -373,12 +392,12 @@ export async function saveAdminPasscodeHash(hash: string): Promise<void> {
         .from('admin_config')
         .upsert({ id: 'primary', passcode_hash: hash, updated_at: new Date().toISOString() });
       if (!error) return;
-      if (!isRecoverableSupabaseError(error) || IS_VERCEL) {
+      if (!isRecoverableSupabaseError(error)) {
         throw new Error('Failed to save admin passcode.', { cause: error });
       }
       noteSupabaseFallback('saveAdminPasscodeHash', error);
     } catch (err) {
-      if (!isRecoverableSupabaseError(err) || IS_VERCEL) throw err;
+      if (!isRecoverableSupabaseError(err)) throw err;
       noteSupabaseFallback('saveAdminPasscodeHash', err);
     }
   }
@@ -473,12 +492,12 @@ export async function upsertSpace(
         sort_order: record.sortOrder,
       });
       if (!error) return record;
-      if (!isRecoverableSupabaseError(error) || IS_VERCEL) {
+      if (!isRecoverableSupabaseError(error)) {
         throw new Error('Failed to save space showcase item.', { cause: error });
       }
       noteSupabaseFallback('upsertSpace', error);
     } catch (err) {
-      if (!isRecoverableSupabaseError(err) || IS_VERCEL) throw err;
+      if (!isRecoverableSupabaseError(err)) throw err;
       noteSupabaseFallback('upsertSpace', err);
     }
   }
@@ -500,12 +519,12 @@ export async function deleteSpace(id: string): Promise<void> {
     try {
       const { error } = await supabase.from('spaces_showcase').delete().eq('id', id);
       if (!error) return;
-      if (!isRecoverableSupabaseError(error) || IS_VERCEL) {
+      if (!isRecoverableSupabaseError(error)) {
         throw new Error('Failed to delete space card.', { cause: error });
       }
       noteSupabaseFallback('deleteSpace', error);
     } catch (err) {
-      if (!isRecoverableSupabaseError(err) || IS_VERCEL) throw err;
+      if (!isRecoverableSupabaseError(err)) throw err;
       noteSupabaseFallback('deleteSpace', err);
     }
   }
@@ -607,12 +626,12 @@ export async function upsertMenuItem(
         is_available: record.isAvailable,
       });
       if (!error) return record;
-      if (!isRecoverableSupabaseError(error) || IS_VERCEL) {
+      if (!isRecoverableSupabaseError(error)) {
         throw new Error('Failed to save menu item.', { cause: error });
       }
       noteSupabaseFallback('upsertMenuItem', error);
     } catch (err) {
-      if (!isRecoverableSupabaseError(err) || IS_VERCEL) throw err;
+      if (!isRecoverableSupabaseError(err)) throw err;
       noteSupabaseFallback('upsertMenuItem', err);
     }
   }
@@ -634,12 +653,12 @@ export async function deleteMenuItem(id: string): Promise<void> {
     try {
       const { error } = await supabase.from('menu_items').delete().eq('id', id);
       if (!error) return;
-      if (!isRecoverableSupabaseError(error) || IS_VERCEL) {
+      if (!isRecoverableSupabaseError(error)) {
         throw new Error('Failed to delete menu item.', { cause: error });
       }
       noteSupabaseFallback('deleteMenuItem', error);
     } catch (err) {
-      if (!isRecoverableSupabaseError(err) || IS_VERCEL) throw err;
+      if (!isRecoverableSupabaseError(err)) throw err;
       noteSupabaseFallback('deleteMenuItem', err);
     }
   }
@@ -722,9 +741,12 @@ export async function uploadMediaImage(
   }
 
   if (IS_VERCEL) {
-    throw new Error(
-      'Supabase belum terkonfigurasi di Vercel. Isi SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY agar upload gambar tersimpan permanen.'
-    );
+    if (buffer.length > 2.8 * 1024 * 1024) {
+      throw new Error(
+        'Ukuran gambar maksimal 2,8 MB saat berjalan di Vercel tanpa Supabase Storage.'
+      );
+    }
+    return `data:${contentType};base64,${buffer.toString('base64')}`;
   }
 
   // Local fallback with strict path confinement

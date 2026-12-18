@@ -87,7 +87,7 @@ export const LogoIntroOverlay: React.FC<LogoIntroOverlayProps> = ({
           aria-modal="true"
           aria-label="Narung Coffee & Eatery Intro"
         >
-          <main className="flex flex-col items-center justify-center gap-8">
+          <div className="flex flex-col items-center justify-center gap-8">
             <svg
               className="w-[min(48vmin,380px)] h-auto overflow-visible"
               viewBox="0 0 1080 1080"
@@ -148,7 +148,7 @@ export const LogoIntroOverlay: React.FC<LogoIntroOverlayProps> = ({
                 Coffee &amp; Eatery
               </p>
             </div>
-          </main>
+          </div>
 
           <button
             type="button"
