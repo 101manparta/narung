@@ -14,6 +14,11 @@ import {
   ShowcaseCard,
 } from '../data/narungData';
 import { MenuCategoryIcon } from './NarungMenuIcons';
+import {
+  getTicketSerial,
+  MenuTicketArtwork,
+  TicketBarcode,
+} from './MenuTicketArt';
 
 interface MenuShowcaseSectionProps {
   spaces: ShowcaseCard[];
@@ -438,52 +443,120 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                 transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                 className="grid grid-cols-1 lg:grid-cols-12"
               >
-                {/* Left: Varieties List inside the Opened Folder */}
-                <div className="lg:col-span-7 divide-y divide-slate-200 border-b lg:border-b-0 lg:border-r border-slate-200">
-                  {filteredItems.map((item) => {
-                    const isSelected = selectedItem?.id === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setSelectedItemId(item.id)}
-                        className={`w-full p-5 flex items-start justify-between gap-4 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0038A8] ${
-                          isSelected ? 'bg-[#F0F6FF]' : 'bg-white hover:bg-slate-50'
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-baseline gap-2 flex-wrap">
-                            <h3
-                              className={`text-base font-semibold ${
-                                isSelected ? 'text-[#0038A8]' : 'text-[#12151C]'
-                              }`}
-                            >
-                              {item.name}
-                            </h3>
-                            {item.signature && (
-                              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#0038A8]">
-                                · House Signature
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-1 text-sm text-slate-600 leading-relaxed">
-                            {item.notes}
-                          </p>
-                          <p className="mt-1.5 text-xs text-slate-400">
-                            {item.category}
-                            <span aria-hidden="true"> · </span>
-                            {item.serving}
-                          </p>
-                        </div>
+                {/* Left: Collectible Museum-Ticket Menu Cards inside Opened Folder */}
+                <div className="lg:col-span-7 bg-[#0B0D12] p-4 sm:p-6 space-y-4 border-b lg:border-b-0 lg:border-r border-slate-200">
+                  {filteredItems.length === 0 ? (
+                    <div className="border border-white/15 bg-white/5 p-8 text-center text-sm text-white/75">
+                      No items are currently listed in this folder.
+                    </div>
+                  ) : (
+                    filteredItems.map((item, idx) => {
+                      const isSelected = selectedItem?.id === item.id;
+                      const serial = getTicketSerial(item, idx);
 
-                        <div className="shrink-0 text-right">
-                          <span className="font-mono text-sm font-semibold text-[#12151C] tabular-nums">
-                            {formatIdr(item.priceIdr)}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setSelectedItemId(item.id)}
+                          aria-pressed={isSelected}
+                          className={`group w-full flex flex-col sm:flex-row items-stretch text-left transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#AEEE3A] ${
+                            isSelected
+                              ? 'ring-2 ring-[#AEEE3A] -translate-y-0.5 shadow-[0_14px_30px_rgba(0,0,0,0.55)]'
+                              : 'ring-1 ring-white/15 opacity-95 hover:opacity-100 hover:-translate-y-0.5 hover:ring-white/45'
+                          }`}
+                        >
+                          {/* Ticket Left Panel: Artwork / Uploaded Photo */}
+                          <div className="sm:w-[35%] h-40 sm:h-auto shrink-0 overflow-hidden bg-[#14171F]">
+                            <MenuTicketArtwork
+                              item={item}
+                              className="w-full h-full transition-transform duration-300 group-hover:scale-[1.03]"
+                            />
+                          </div>
+
+                          {/* Ticket Center Panel: Archival Paper Body */}
+                          <div className="flex-1 min-w-0 bg-[#EAE8E1] p-4 sm:p-5 flex flex-col justify-between">
+                            <div>
+                              <div className="flex items-start justify-between gap-2">
+                                <h3 className="font-display font-extrabold uppercase tracking-tight text-xl sm:text-[1.4rem] leading-[0.98] text-[#12151C]">
+                                  {item.name}
+                                </h3>
+                                {isSelected && (
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#0038A8] shrink-0 pt-0.5">
+                                    Active
+                                  </span>
+                                )}
+                              </div>
+
+                              <p className="mt-1.5 text-[11px] font-medium text-[#4A4944]">
+                                {item.category}
+                                <span aria-hidden="true"> · </span>
+                                {item.serving}
+                                {item.signature && (
+                                  <>
+                                    <span aria-hidden="true"> · </span>
+                                    <span className="font-semibold text-[#0038A8]">
+                                      House Signature
+                                    </span>
+                                  </>
+                                )}
+                              </p>
+
+                              <p className="mt-2 text-xs sm:text-[13px] text-[#2B2A26] leading-snug line-clamp-2">
+                                {item.notes}
+                              </p>
+                            </div>
+
+                            <div className="mt-4 pt-2.5 border-t border-black/10 flex items-end justify-between gap-3">
+                              <div className="min-w-0 text-[10px] leading-tight text-[#4A4944]">
+                                <p className="font-medium text-[#292824] truncate">
+                                  Narung Coffee &amp; Eatery
+                                </p>
+                                <p className="truncate">
+                                  {item.origin || 'Freshly Crafted Daily'}
+                                </p>
+                              </div>
+                              <span className="font-display font-extrabold uppercase tracking-tight text-base sm:text-lg leading-none text-[#12151C] shrink-0">
+                                NARUNG
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Ticket Right Panel: Perforated Barcode Stub */}
+                          <div className="relative sm:w-[116px] shrink-0 bg-[#EAE8E1] border-t sm:border-t-0 sm:border-l border-dashed border-black/25 px-4 py-3 sm:px-3 sm:py-4 flex sm:flex-col items-center sm:items-stretch justify-between gap-3">
+                            {/* Die-cut top & bottom perforation notches */}
+                            <span
+                              aria-hidden="true"
+                              className="hidden sm:block absolute -top-2 -left-2 w-4 h-4 rounded-full bg-[#0B0D12]"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="hidden sm:block absolute -bottom-2 -left-2 w-4 h-4 rounded-full bg-[#0B0D12]"
+                            />
+
+                            <div className="text-left">
+                              <p className="font-mono text-xs sm:text-[13px] font-bold text-[#0038A8] tabular-nums leading-none">
+                                {formatIdr(item.priceIdr)}
+                              </p>
+                              <p className="mt-1 font-mono text-[10px] text-[#4A4944] tabular-nums leading-tight">
+                                Pass No. {String(idx + 1).padStart(2, '0')}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center justify-end sm:justify-between gap-2">
+                              <TicketBarcode
+                                seed={`${item.id}-${serial}`}
+                                className="w-10 h-10 sm:w-11 sm:h-24 shrink-0"
+                              />
+                              <span className="font-mono text-[9px] tracking-[0.12em] text-[#2B2A26] tabular-nums select-none sm:[writing-mode:vertical-rl] sm:rotate-180">
+                                {serial}
+                              </span>
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
 
                 {/* Right: Selected Item Inspection Sheet inside the Folder */}
@@ -517,16 +590,13 @@ export const MenuShowcaseSection: React.FC<MenuShowcaseSectionProps> = ({
                       </div>
 
                       <div className="space-y-4 text-sm">
-                        {selectedItem.imageUrl && (
-                          <div className="aspect-[16/10] bg-slate-200 overflow-hidden border border-slate-200">
-                            <img
-                              src={selectedItem.imageUrl}
-                              alt={selectedItem.name}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover"
-                            />
-                          </div>
-                        )}
+                        <div className="aspect-[16/9] bg-[#0B0D12] overflow-hidden border border-slate-200">
+                          <MenuTicketArtwork
+                            item={selectedItem}
+                            className="w-full h-full"
+                          />
+                        </div>
+
                         <div>
                           <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
                             Description
